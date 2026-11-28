@@ -1,7 +1,30 @@
 import "./globals.css";
+import { Inter, JetBrains_Mono, Outfit } from "next/font/google";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import DBInspector from "@/components/DBInspector";
+import { MotionConfig } from "framer-motion";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-outfit",
+  display: "swap",
+});
 
 export const metadata = {
   title: "PARICHAYA — AI Career Preparation Platform",
@@ -13,26 +36,20 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-      </head>
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} ${outfit.variable}`}>
       <body
         className="antialiased min-h-screen"
         style={{ background: "var(--bg-base)", color: "var(--text-primary)" }}
       >
         <ThemeProvider>
           <AuthProvider>
-            {children}
-            <DBInspector />
+            <MotionConfig reducedMotion="user">
+              {children}
+              <DBInspector />
+            </MotionConfig>
           </AuthProvider>
         </ThemeProvider>
       </body>
     </html>
   );
-}
+}

@@ -81,13 +81,14 @@ export default function Sidebar({ collapsed, onToggle }) {
     <>
       {/* Sidebar - Modern SaaS Style */}
       <aside
-        className="fixed left-0 top-0 h-screen z-40 flex flex-col transition-all duration-300 ease-in-out bg-white/90 backdrop-blur-md border-r border-slate-200/80 shadow-sm"
+        className="fixed left-0 top-0 h-screen z-40 flex flex-col transition-all duration-300 ease-in-out border-r-[3px] border-[#173b32]"
         style={{
           width: collapsed ? '80px' : '260px',
+          background: '#fffaf0',
         }}
       >
         {/* Logo */}
-        <div className="flex items-center h-20 px-5 shrink-0 border-b border-slate-100">
+        <div className="flex items-center h-20 px-5 shrink-0 border-b-[3px] border-[#173b32]">
           <button
             onClick={onToggle}
             className="w-full flex items-center gap-3 focus:outline-none"
@@ -108,8 +109,8 @@ export default function Sidebar({ collapsed, onToggle }) {
                 title={collapsed ? item.label : undefined}
                 className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl transition-all duration-200 font-bold font-['Outfit'] text-sm ${
                   active
-                    ? 'bg-gradient-to-r from-[#F95721] to-[#FF7A00] text-white shadow-lg shadow-orange-500/25'
-                    : 'bg-transparent text-slate-600 hover:bg-orange-50/60 hover:text-[#F95721]'
+                    ? 'bg-[var(--retro-orange)] text-[#fffdf4] border-2 border-[#173b32] shadow-[3px_3px_0_#173b32]'
+                    : 'bg-transparent text-[#3d6154] border-2 border-transparent hover:bg-[var(--retro-mint)] hover:text-[#173b32] hover:border-[#173b32]'
                 }`}
               >
                 <span className="shrink-0">{item.icon}</span>
@@ -125,10 +126,10 @@ export default function Sidebar({ collapsed, onToggle }) {
         </nav>
 
         {/* Bottom Section */}
-        <div className="p-4 space-y-3 border-t border-slate-100 bg-white/50">
+        <div className="p-4 space-y-3 border-t-[3px] border-[#173b32]" style={{ background: 'rgba(255,247,227,.65)' }}>
           {/* AI Status */}
           {!collapsed && (
-            <div className="px-3.5 py-2.5 rounded-2xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+            <div className="px-3.5 py-2.5 rounded-2xl text-xs font-extrabold border-2 border-[#173b32] bg-[var(--retro-mint)] text-[#173b32]">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span>Qwen2.5 3B · On-Device AI</span>
@@ -139,22 +140,32 @@ export default function Sidebar({ collapsed, onToggle }) {
           {/* Cat/Bot mascot */}
           {!collapsed && (
             <div className="flex justify-center py-1">
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-1.5 shadow-sm">
+              <div className="bg-[#fff4d6] border-2 border-[#173b32] rounded-2xl p-1.5">
                 <CatCoach state="idle" size={42} />
               </div>
             </div>
           )}
 
+          {/* Guest state */}
+          {!user && !collapsed && (
+            <button
+              onClick={() => router.push('/sign-in')}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider border-2 border-[#173b32] bg-[var(--retro-orange)] text-[#fffdf4] hover:bg-[var(--retro-orange-dark)] transition-colors"
+            >
+              Sign in to save progress
+            </button>
+          )}
+
           {/* User info */}
           {user && (
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 bg-gradient-to-br from-[#F95721] to-[#FF7A00] text-white shadow-sm">
+            <div className="flex items-center gap-3 p-2.5 rounded-2xl border-2 border-[#173b32] bg-[#fffdf4]">
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-black shrink-0 bg-[var(--retro-orange)] text-[#fffdf4] border-2 border-[#173b32]">
                 {user.name?.[0]?.toUpperCase() || '?'}
               </div>
               {!collapsed && (
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-slate-900 truncate font-['Outfit']">{user.name}</p>
-                  <p className="text-[11px] font-semibold text-slate-500 truncate">
+                  <p className="text-xs font-black text-[#173b32] truncate font-['Outfit']">{user.name}</p>
+                  <p className="text-[11px] font-bold text-[#3d6154] truncate">
                     {user.xp || 0} XP · Lvl {user.level || 1}
                   </p>
                 </div>
@@ -162,7 +173,7 @@ export default function Sidebar({ collapsed, onToggle }) {
               {!collapsed && (
                 <button
                   onClick={logout}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6d8779] hover:text-[#a83a1c] hover:bg-[#ffe1d6] border-2 border-transparent hover:border-[#173b32] transition-colors"
                   title="Logout"
                 >
                   <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">

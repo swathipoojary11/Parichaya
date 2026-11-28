@@ -2,36 +2,74 @@
 import { useState, useRef, useEffect } from 'react';
 import AppShell from '@/components/AppShell';
 import CatCoach from '@/components/CatCoach';
+import { useAuth } from '@/contexts/AuthContext';
+import { getSettings, logActivity, saveSettings } from '@/lib/db';
 import { useRouter } from 'next/navigation';
 
 export default function ResumeBuilderInterviewPage() {
   const router = useRouter();
+  const { user } = useAuth();
 
   const [chatHistory, setChatHistory] = useState([
     { role: 'assistant', content: "Hello! I'm PARICHAYA. To build your professional resume, I'll ask you about 7 questions regarding your background, skills, projects, and achievements. Let's start: What is your full name, location, contact details (email/LinkedIn/GitHub), and target job role?" }
   ]);
+  const [careerRole, setCareerRole] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [userAnswer, setUserAnswer] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [questionCount, setQuestionCount] = useState(1);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const recognitionRef = useRef(null);
   const bottomRef = useRef(null);
   const welcomeSpokenRef = useRef(false);
 
   useEffect(() => {
-    if (!welcomeSpokenRef.current) {
+    if (!user?.email) return undefined;
+    let active = true;
+    getSettings(user.email)
+      .then(settings => {
+        if (!active) return;
+        const draft = settings.counselorDraft;
+        if (draft?.chatHistory?.length) {
+          setChatHistory(draft.chatHistory);
+          setQuestionCount(draft.questionCount || 1);
+          setUserAnswer(draft.userAnswer || '');
+        }
+        setCareerRole(settings.counselorRole || user.targetRole || '');
+        setHistoryLoaded(true);
+      })
+      .catch(error => {
+        console.error('Could not load counselor history:', error);
+        setHistoryLoaded(true);
+      });
+    return () => { active = false; };
+  }, [user?.email, user?.targetRole]);
+
+  useEffect(() => {
+    if (!historyLoaded || !user?.email || isExtracting) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      saveSettings(user.email, {
+        counselorRole: careerRole,
+        counselorDraft: { chatHistory, questionCount, userAnswer }
+      }).catch(error => console.error('Could not save counselor draft:', error));
+    }, 500);
+    return () => window.clearTimeout(timeoutId);
+  }, [careerRole, chatHistory, historyLoaded, isExtracting, questionCount, user?.email, userAnswer]);
+
+  useEffect(() => {
+    if (historyLoaded && !welcomeSpokenRef.current) {
       welcomeSpokenRef.current = true;
       speakText(chatHistory[0].content);
     }
-  }, []);
+  }, [chatHistory, historyLoaded]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatHistory, userAnswer]);
 
-  const speakText = (text) => {
+  function speakText(text) {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
@@ -39,7 +77,7 @@ export default function ResumeBuilderInterviewPage() {
       utterance.pitch = 1.1;
       window.speechSynthesis.speak(utterance);
     }
-  };
+  }
 
   const toggleListening = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -122,6 +160,7 @@ export default function ResumeBuilderInterviewPage() {
 
     try {
       const promptContext = `You are PARICHAYA, a senior career consultant. Conduct a structured 7-question interview to build a top-tier tech resume.
+Remembered target role: ${careerRole || user?.targetRole || 'Not set yet'}.
 Questions to cover across the interview:
 1. Name, location, contact info (Email, LinkedIn, GitHub), and target role.
 2. Education details (College/University, Degree, Expected Graduation).
@@ -169,6 +208,7 @@ Review the conversation history and ask ONE relevant follow-up question. Keep re
     try {
       const formattedHistory = history.map(msg => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`).join('\n');
       const prompt = `Extract structured resume information from this conversation history into a precise JSON object matching the format below.
+Use this remembered target role when the candidate did not specify another: ${careerRole || user?.targetRole || 'Not set'}.
 CRITICAL: The resume MUST be extensive enough to fill a full 8.5x11 page. 
 - The 'summary' must be a detailed, professional paragraph (at least 4-5 sentences) highlighting key strengths and career trajectory.
 - For EVERY 'experience' and 'project', you MUST generate 4 to 5 highly detailed bullet points (15-25 words each). Focus on technical details, measurable impact, and responsibilities. If the user provided sparse details, professionally extrapolate standard responsibilities for their role to ensure the resume is robust and full.
@@ -239,7 +279,26 @@ ${formattedHistory}`;
       });
 
       const data = await res.json();
-      localStorage.setItem('parichaya_extracted_resume', data.response);
+      const extractedResume = JSON.parse(data.response || '{}');
+      if (!extractedResume.name && !extractedResume.role) {
+        throw new Error('The local AI returned an incomplete resume profile.');
+      }
+
+      if (user?.email) {
+        await saveSettings(user.email, {
+          counselorRole: extractedResume.role || careerRole || user.targetRole || '',
+          counselorResume: extractedResume,
+          counselorDraft: null,
+          counselorHistory: history.slice(-20)
+        });
+        await logActivity(user.email, {
+          type: 'counselor',
+          title: 'Generated a resume profile',
+          xp: 0
+        });
+      } else {
+        throw new Error('Sign in to save your resume profile to this device.');
+      }
 
       const finalMessage = "Resume profile synthesized! Complete the mandatory Soft Skills Assessment to generate your final formatted resume and career roadmap.";
       setChatHistory(prev => [...prev, { role: 'assistant', content: finalMessage }]);
@@ -271,6 +330,16 @@ ${formattedHistory}`;
             <p className="text-xs font-semibold text-gray-600">Question {Math.min(questionCount, 7)} of 7</p>
           </div>
         </div>
+
+        <label className="mb-4 block text-xs font-black uppercase tracking-wider text-gray-700">
+          Target role memory
+          <input
+            value={careerRole}
+            onChange={event => setCareerRole(event.target.value)}
+            placeholder="e.g. Frontend Developer"
+            className="mt-1 w-full rounded-xl border-[3px] border-black bg-white px-3 py-2 text-sm font-semibold text-[#173b32]"
+          />
+        </label>
 
         {/* Chat History */}
         <div className="flex-1 overflow-y-auto mb-4 pr-2 space-y-4 max-h-[50vh]">

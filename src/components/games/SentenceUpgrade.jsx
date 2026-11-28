@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 const QUESTIONS = [
@@ -51,19 +51,26 @@ export default function SentenceUpgrade({ onBack }) {
     setShowExplanation(true);
     if (q.options[idx].correct) {
       setScore(s => s + 1);
-      if (user?.email) {
-        addXP(user.email, 50).then(u => { if (u) updateUser(u); });
-      }
     }
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     setSelectedOpt(null);
     setShowExplanation(false);
     if (currentIdx < QUESTIONS.length - 1) {
       setCurrentIdx(i => i + 1);
     } else {
       setCurrentIdx(QUESTIONS.length);
+      if (user?.email) {
+        const reward = await awardArenaXP(user.email, {
+          gameId: 'upgrade',
+          gameName: 'Sentence Upgrade',
+          amount: score * 50,
+          score,
+          completed: true
+        });
+        if (reward.user) updateUser(reward.user);
+      }
     }
   };
 

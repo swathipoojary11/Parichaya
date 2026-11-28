@@ -3,33 +3,50 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   getMissions, createMission,
   getDSAProgress, getSoftSkillHistory, getInterviews,
+  getATSResults, getEvidenceGraph,
+  getSkills, getWeeklyActivity, getActivityLog,
+  getSettings, saveSettings,
 } from '@/lib/db';
+import { generateText } from '@/lib/ollamaService';
+import { DSA_PROBLEMS } from '@/lib/dsaProblemSet';
 
-const SKILL_SNAPSHOT = [
-  { name: 'Technical', value: 72, color: 'var(--orange)' },
-  { name: 'Communication', value: 58, color: 'var(--cyan)' },
-  { name: 'DSA', value: 45, color: 'var(--indigo)' },
-  { name: 'Resume', value: 80, color: 'var(--emerald)' },
-  { name: 'Interview', value: 63, color: 'var(--teal)' },
+// Every score is measured from stored assessment evidence. A new account has
+// none of it yet, so the dashboard starts at 0 instead of inventing numbers.
+const EMPTY_SCORES = { technical: 0, communication: 0, projects: 0, resume: 0, interview: 0 };
+
+const SKILL_ROWS = [
+  { key: 'technical', name: 'Technical', color: 'var(--retro-orange)' },
+  { key: 'communication', name: 'Communication', color: 'var(--retro-teal)' },
+  { key: 'projects', name: 'Projects', color: 'var(--retro-orange-dark)' },
+  { key: 'resume', name: 'Resume', color: 'var(--retro-teal-dark)' },
+  { key: 'interview', name: 'Interview', color: 'var(--retro-orange)' },
 ];
 
 const READINESS_CATS = [
-  { label: 'Resume', score: 80, color: 'var(--emerald)' },
-  { label: 'Interview', score: 63, color: 'var(--orange)' },
-  { label: 'Technical', score: 72, color: 'var(--blue)' },
-  { label: 'Communication', score: 58, color: 'var(--cyan)' },
-  { label: 'Projects', score: 55, color: 'var(--indigo)' },
+  { key: 'resume', label: 'Resume', color: 'var(--retro-teal)' },
+  { key: 'interview', label: 'Interview', color: 'var(--retro-orange)' },
+  { key: 'technical', label: 'Technical', color: 'var(--retro-teal-dark)' },
+  { key: 'communication', label: 'Communication', color: 'var(--retro-orange-dark)' },
+  { key: 'projects', label: 'Projects', color: 'var(--retro-teal)' },
 ];
 
+const INTAKE_PROMPT_KEY = 'parichaya_intake_prompt_seen';
+
+const latestBy = (items = []) =>
+  [...items].sort((a, b) =>
+    (b.createdAt || b.completedAt || b.lastSubmittedAt || 0) -
+    (a.createdAt || a.completedAt || a.lastSubmittedAt || 0)
+  )[0];
+
 const QUICK_ACTIONS = [
-  { label: 'Audit Resume', icon: '📊', href: '/ats', color: 'var(--orange)', bg: 'var(--orange-soft)', border: 'var(--orange-border)' },
-  { label: 'Mock Interview', icon: '🎙️', href: '/interview', color: 'var(--cyan)', bg: 'rgba(72,202,228,0.1)', border: 'rgba(72,202,228,0.25)' },
-  { label: 'Skill Arena', icon: '🎮', href: '/arena', color: 'var(--purple)', bg: 'rgba(167,139,250,0.1)', border: 'rgba(167,139,250,0.25)' },
-  { label: 'Roadmap', icon: '🗺️', href: '/roadmap', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', border: 'rgba(16,185,129,0.25)' },
+  { label: 'ATS Scan', icon: '📊', href: '/ats', accent: '--retro-orange-dark' },
+  { label: 'Interview', icon: '🎤', href: '/interview', accent: '--retro-teal-dark' },
+  { label: 'Roadmap', icon: '🗺️', href: '/roadmap', accent: '--retro-orange-dark' },
+  { label: 'Arena', icon: '🎮', href: '/arena', accent: '--retro-teal-dark' },
 ];
 
 const containerVariants = {
@@ -50,23 +67,25 @@ function ReadinessRing({ score }) {
   const circ = 2 * Math.PI * r;
   const dash = (score / 100) * circ;
   return (
-    <div className="relative flex items-center justify-center" style={{ width: 160, height: 160 }}>
-      <svg width="160" height="160" viewBox="0 0 160 160">
-        <circle cx="80" cy="80" r={r} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="12"/>
+    <div
+      className="relative flex items-center justify-center rounded-full border-[4px] border-[var(--retro-ink)] retro-pop shrink-0"
+      style={{ width: 176, height: 176, background: '#ffffff' }}
+    >
+      <svg width="152" height="152" viewBox="0 0 160 160">
+        <circle cx="80" cy="80" r={r} fill="none" stroke="#e6dcc2" strokeWidth="12" />
         <motion.circle
           cx="80" cy="80" r={r} fill="none"
-          stroke="var(--orange)" strokeWidth="12"
-          strokeLinecap="round"
+          stroke="var(--retro-orange)" strokeWidth="12"
+          strokeLinecap="butt"
           initial={{ strokeDasharray: `0 ${circ}` }}
           animate={{ strokeDasharray: `${dash} ${circ}` }}
-          transition={{ duration: 1.5, ease: "easeOut", delay: 0.2 }}
+          transition={{ duration: 1.5, ease: 'easeOut', delay: 0.2 }}
           strokeDashoffset={circ * 0.25}
-          style={{ filter: 'drop-shadow(0 0 12px rgba(249,115,22,0.6))' }}
         />
       </svg>
       <div className="absolute flex flex-col items-center">
-        <span className="text-3xl font-bold font-mono" style={{ color: 'var(--text-primary)', textShadow: '0 0 10px rgba(255,255,255,0.3)' }}>{score}%</span>
-        <span className="text-[10px] mt-1 tracking-widest uppercase" style={{ color: 'var(--orange)' }}>Readiness</span>
+        <span className="text-3xl font-black font-mono" style={{ color: 'var(--retro-ink)' }}>{score}%</span>
+        <span className="mt-1 text-[10px] font-black tracking-widest uppercase" style={{ color: 'var(--retro-orange-dark)' }}>Readiness</span>
       </div>
     </div>
   );
@@ -75,38 +94,32 @@ function ReadinessRing({ score }) {
 function MiniMissionCard({ mission, onGo }) {
   return (
     <motion.div
-      whileHover={{ scale: 1.02, y: -4, boxShadow: '0 0 25px rgba(249,115,22,0.4)' }}
-      className="relative overflow-hidden rounded-2xl p-4 cursor-pointer group"
-      style={{ background: 'var(--surface)', border: '1px solid var(--orange-border)' }}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.995 }}
+      className="retro-slab retro-slab--hover p-4 cursor-pointer"
       onClick={onGo}
     >
-      <div
-        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-        style={{ background: 'radial-gradient(ellipse at center, rgba(249,115,22,0.15) 0%, transparent 70%)' }}
-      />
-      <div className="flex items-start justify-between gap-3 mb-2">
+      <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <span className="text-[10px] tracking-widest uppercase mb-1 flex items-center gap-2" style={{ color: 'var(--orange)' }}>
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" /> ACTIVE MISSION
+          <span className="retro-tag retro-tag--orange mb-2">
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--retro-orange)' }} />
+            Active mission
           </span>
-          <h3 className="text-sm font-bold" style={{ fontFamily: 'Outfit, sans-serif', color: 'var(--text-primary)' }}>
+          <h3 className="text-base font-black uppercase" style={{ fontFamily: 'Outfit, sans-serif', color: 'var(--retro-ink)' }}>
             {mission.title}
           </h3>
         </div>
-        <div
-          className="shrink-0 px-2 py-1 rounded-lg text-xs font-bold font-mono"
-          style={{ background: 'rgba(249,115,22,0.2)', color: 'var(--orange)', textShadow: '0 0 5px rgba(249,115,22,0.5)' }}
-        >
+        <div className="retro-tag retro-pop" style={{ background: 'var(--retro-teal-soft)', color: 'var(--retro-teal-dark)' }}>
           +{mission.xpBounty} XP
         </div>
       </div>
       <p className="text-xs leading-relaxed mb-3" style={{ color: 'var(--text-secondary)' }}>
         {mission.taskDescription}
       </p>
-      <div className="flex items-center justify-between relative z-10">
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded" style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-muted)' }}>{mission.difficulty}</span>
-        <span className="text-xs font-semibold transition-transform group-hover:translate-x-1" style={{ color: 'var(--orange)' }}>
-          Launch Sequence →
+      <div className="flex items-center justify-between gap-3 pt-3" style={{ borderTop: '2px dashed var(--retro-ink)' }}>
+        <span className="retro-tag retro-tag--ink">{mission.difficulty}</span>
+        <span className="text-xs font-black uppercase tracking-wide" style={{ color: 'var(--retro-orange-dark)' }}>
+          Launch sequence →
         </span>
       </div>
     </motion.div>
@@ -122,7 +135,16 @@ export default function DashboardPage() {
   const [softSkillCount, setSoftSkillCount] = useState(0);
   const [interviewCount, setInterviewCount] = useState(0);
   const [currentRole, setCurrentRole] = useState('Full Stack Developer');
-  const [greeting, setGreeting] = useState('SYSTEM ONLINE');
+  const [greeting, setGreeting] = useState('YOUR CAREER NOTEBOOK');
+  const [scores, setScores] = useState(EMPTY_SCORES);
+  const [showIntakePrompt, setShowIntakePrompt] = useState(false);
+  const [arcadeXP, setArcadeXP] = useState(0);
+  const [arcadeLevel, setArcadeLevel] = useState(1);
+  const [weekly, setWeekly] = useState([]);
+  const [nextAction, setNextAction] = useState(null);
+  const [nextActionLoading, setNextActionLoading] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(true);
+  const [activityFeed, setActivityFeed] = useState([]);
 
   useEffect(() => {
     if (!user) { router.push('/'); return; }
@@ -146,74 +168,220 @@ export default function DashboardPage() {
       }
       setMissions(mList);
 
-      const dsa = await getDSAProgress(user.email);
-      setDsaCount(Array.isArray(dsa) ? dsa.filter(p => p.solved).length : 0);
+      const [dsa, ss, iv, ats, evidence] = await Promise.all([
+        getDSAProgress(user.email),
+        getSoftSkillHistory(user.email),
+        getInterviews(user.email),
+        getATSResults(user.email),
+        getEvidenceGraph(user.email),
+      ]);
 
-      const ss = await getSoftSkillHistory(user.email);
-      setSoftSkillCount(Array.isArray(ss) ? ss.length : 0);
+      const dsaList = Array.isArray(dsa) ? dsa : [];
+      const ssList = Array.isArray(ss) ? ss : [];
+      const ivList = Array.isArray(iv) ? iv : [];
+      const atsList = Array.isArray(ats) ? ats : [];
+      const evidenceList = Array.isArray(evidence) ? evidence : [];
 
-      const iv = await getInterviews(user.email);
-      setInterviewCount(Array.isArray(iv) ? iv.length : 0);
+      setDsaCount(dsaList.filter(p => p.solved).length);
+      setSoftSkillCount(ssList.length);
+      setInterviewCount(ivList.length);
+
+      const solved = dsaList.filter(p => p.solved).length;
+      const dsaScore = DSA_PROBLEMS.length
+        ? Math.round((solved / DSA_PROBLEMS.length) * 100)
+        : 0;
+      const verifiedProjects = evidenceList.filter(
+        e => e.confidence === 'High' || e.confidence === 'Medium'
+      ).length;
+
+      const nextScores = {
+        technical: dsaScore,
+        communication: Math.round(latestBy(ssList)?.overallScore || 0),
+        projects: Math.min(100, verifiedProjects * 20),
+        resume: Math.round(latestBy(atsList)?.score || 0),
+        interview: Math.round(latestBy(ivList)?.overallScore || 0),
+      };
+      setScores(nextScores);
+
+      const assessed = Object.values(nextScores).some(v => v > 0);
+
+      // Arcade rank from skills store
+      try {
+        const skills = await getSkills(user.email);
+        setArcadeXP(skills?.arenaXP || skills?.totalXP || 0);
+        setArcadeLevel(Math.floor(((skills?.arenaXP || skills?.totalXP || 0)) / 500) + 1);
+      } catch {}
+
+      // Weekly activity timeline
+      try {
+        const w = await getWeeklyActivity(user.email);
+        setWeekly(w);
+        // Build activity feed from recent activity log
+        const log = await getActivityLog(user.email, 7);
+        setActivityFeed(log.slice(-12).reverse());
+      } catch {}
+
+      if (!assessed) {
+        const alreadyPrompted = typeof window !== 'undefined' &&
+          sessionStorage.getItem(INTAKE_PROMPT_KEY);
+        if (!alreadyPrompted) setShowIntakePrompt(true);
+      }
     } catch (err) {
       console.error('Dashboard load error:', err);
     }
   }, [user?.email]);
+
+  const dismissIntakePrompt = () => {
+    setShowIntakePrompt(false);
+    try { sessionStorage.setItem(INTAKE_PROMPT_KEY, '1'); } catch {}
+  };
+
+  const startAssessment = () => {
+    dismissIntakePrompt();
+    router.push('/counselor');
+  };
+
+  // Next Best Action (cached daily)
+  useEffect(() => {
+    if (!user?.email) return;
+    (async () => {
+      try {
+        const s = await getSettings(user.email);
+        const today = new Date().toISOString().slice(0,10);
+        if (s.nextAction && s.nextActionDate === today) {
+          setNextAction(s.nextAction);
+          return;
+        }
+        setNextActionLoading(true);
+        const metrics = JSON.stringify({ scores, xp, level, missions: missions.length, dsaCount, interviewCount });
+        const text = await generateText(`Given these metrics ${metrics}, suggest ONE next action for the user. Reply with one sentence plus a link target like /arena or /ats or /roadmap or /counselor/interview. Format: "<sentence> | <path>"`, { model: 'qwen2.5:3b' });
+        const action = text || 'Review your latest ATS scan and fill keyword gaps. | /ats';
+        setNextAction(action);
+        await saveSettings(user.email, { nextAction: action, nextActionDate: today });
+      } catch (e) {
+        setNextAction('Complete a mock interview to boost communication. | /counselor/interview');
+      } finally {
+        setNextActionLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email, scores]);
 
   const xp = user?.xp || 0;
   const level = user?.level || 1;
   const nextLevelXP = level * 500;
   const xpProgress = Math.min(100, Math.round((xp % 500) / 5));
   const readiness = Math.round(
-    (SKILL_SNAPSHOT.reduce((sum, s) => sum + s.value, 0) / SKILL_SNAPSHOT.length)
+    READINESS_CATS.reduce((sum, c) => sum + (scores[c.key] || 0), 0) / READINESS_CATS.length
   );
   const featuredMission = missions[0];
+  const weakestSkill = READINESS_CATS
+    .filter(category => scores[category.key] > 0)
+    .sort((left, right) => scores[left.key] - scores[right.key])[0];
 
   return (
     <AppShell>
-      <motion.div 
-        className="p-6 lg:p-8 max-w-7xl mx-auto"
+      <motion.div
+        className="retro-page retro-studio p-6 lg:p-8 max-w-7xl mx-auto"
         variants={containerVariants}
         initial="hidden"
         animate="show"
       >
         {/* ─── HEADER ─── */}
         <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div>
-            <p className="text-[10px] font-bold tracking-widest mb-2 flex items-center gap-2" style={{ color: 'var(--emerald)' }}>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> {greeting}
-            </p>
-            <h1 className="text-2xl font-bold" style={{ fontFamily: 'Outfit, sans-serif', color: 'var(--text-primary)' }}>
-              Welcome back, <span style={{ color: 'var(--orange)' }}>{user?.name?.split(' ')[0] || 'Operator'}</span>.
-            </h1>
-            <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              Target Directive: <span className="font-semibold text-white" style={{ textShadow: '0 0 8px rgba(255,255,255,0.4)' }}>{currentRole}</span>
-            </p>
+          <div className="flex items-start gap-4">
+            <span className="retro-sticker shrink-0" aria-hidden="true">🎯</span>
+            <div>
+              <p className="retro-kicker mb-2 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--retro-orange)' }} /> {greeting}
+              </p>
+              <h1 className="retro-title text-3xl md:text-4xl mt-1">
+                Welcome back, <span className="retro-highlight">{user?.name?.split(' ')[0] || 'Operator'}</span>
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                <span className="text-[11px] uppercase tracking-widest" style={{ color: 'var(--text-secondary)' }}>Target role</span>
+                <span className="retro-tag retro-tag--orange">{currentRole}</span>
+              </div>
+            </div>
           </div>
 
           {/* Level + XP HUD Element */}
-          <div
-            className="flex items-center gap-4 px-5 py-3 rounded-2xl shrink-0 backdrop-blur-lg"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 4px 30px rgba(0,0,0,0.5)' }}
-          >
-            <div className="text-center">
-              <div className="text-xl font-bold font-mono" style={{ color: 'var(--orange)', textShadow: '0 0 10px rgba(249,115,22,0.5)' }}>Lvl {level}</div>
-              <div className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Level</div>
-            </div>
-            <div style={{ width: 1, height: 32, background: 'var(--border)' }} />
+          <div className="retro-slab retro-slab--tight flex items-center gap-4 px-4 py-3 shrink-0">
+            <span className="retro-sticker retro-sticker--sm font-mono font-black" title={`Level ${level}`}>{level}</span>
             <div>
-              <div className="text-sm font-bold mb-1.5 font-mono" style={{ color: 'var(--text-primary)' }}>{xp} <span className="text-xs opacity-50">XP</span></div>
-              <div className="w-32 h-1.5 bg-black/50 rounded-full overflow-hidden border border-white/5">
-                <motion.div 
-                  className="h-full bg-orange-500 rounded-full"
+              <div className="text-sm font-bold mb-1.5 font-mono" style={{ color: 'var(--retro-ink)' }}>
+                {xp} <span className="text-xs opacity-60">XP</span>
+              </div>
+              <div className="w-32 h-2.5 rounded-full overflow-hidden border-2" style={{ background: '#e6dcc2', borderColor: 'var(--retro-ink)' }}>
+                <motion.div
+                  className="h-full"
+                  style={{ background: 'var(--retro-orange)' }}
                   initial={{ width: 0 }}
                   animate={{ width: `${xpProgress}%` }}
                   transition={{ duration: 1, ease: 'easeOut' }}
-                  style={{ boxShadow: '0 0 10px rgba(249,115,22,0.8)' }}
                 />
               </div>
               <div className="text-[9px] uppercase tracking-wide mt-1.5 font-mono" style={{ color: 'var(--text-muted)' }}>{nextLevelXP - (xp % 500)} TO NEXT</div>
             </div>
+            <div className="border-l-2 pl-3 ml-1" style={{ borderColor: 'var(--retro-ink)' }}>
+              <div className="text-[9px] uppercase tracking-wider font-mono" style={{ color: 'var(--text-muted)' }}>Arcade</div>
+              <div className="text-sm font-black font-mono" style={{ color: 'var(--retro-ink)' }}>Lvl {arcadeLevel}</div>
+              <div className="text-[9px] font-mono" style={{ color: 'var(--text-muted)' }}>{arcadeXP} XP</div>
+            </div>
           </div>
+        </motion.div>
+
+        {/* ─── WEEKLY TIMELINE ─── */}
+        <motion.div variants={itemVariants} className="retro-slab p-4 mb-6">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--retro-ink)' }}>This week</h2>
+            <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+              {weekly.reduce((a,d)=>a+(d.entries?.filter(e=>/scan/i.test(e.type||'')).length||0),0)} scans · {weekly.reduce((a,d)=>a+(d.entries?.filter(e=>/interview/i.test(e.type||'')).length||0),0)} interviews · {weekly.reduce((a,d)=>a+(d.entries?.reduce((s,e)=>s+(e.xp||0),0)||0),0)} XP
+            </span>
+          </div>
+          <div className="flex items-center gap-3 h-8">
+            {weekly.map((d, i) => (
+              <div key={i} className="flex flex-col items-center gap-1 flex-1">
+                <div
+                  className="w-3 h-3 rounded-full border-2"
+                  style={{
+                    background: d.count > 0 ? 'var(--retro-teal)' : '#e6dcc2',
+                    borderColor: 'var(--retro-ink)',
+                  }}
+                />
+                <span className="text-[8px] font-mono" style={{ color: 'var(--text-muted)' }}>{d.date.slice(5)}</span>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* ─── STATUS STRIP (collapsible) ─── */}
+        <motion.div variants={itemVariants} className="retro-slab p-3 mb-6">
+          <button onClick={() => setStatusOpen(o => !o)} className="flex items-center justify-between w-full text-left">
+            <span className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--retro-ink)' }}>Status</span>
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{statusOpen ? '▲' : '▼'}</span>
+          </button>
+          <AnimatePresence initial={false}>
+            {statusOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden"
+              >
+                <div className="pt-3 flex flex-wrap gap-3 text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                  <span>Level {level}</span>
+                  <span>·</span>
+                  <span>{xp} XP</span>
+                  <span>·</span>
+                  <span>Readiness {readiness}%</span>
+                  <span>·</span>
+                  <span>DSA {dsaCount}</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
 
         {/* ─── MAIN GRID ─── */}
@@ -222,9 +390,9 @@ export default function DashboardPage() {
           {/* Left column */}
           <div className="lg:col-span-8 space-y-6">
 
-            {/* YOUR NEXT MOVE — featured mission */}
+            {/* TODAY'S FOCUS — featured mission */}
             <motion.div variants={itemVariants}>
-              <p className="text-[10px] font-bold tracking-widest uppercase mb-3" style={{ color: 'var(--text-muted)' }}>Mission Control</p>
+              <h2 className="retro-slab-title text-lg mb-3">Today&apos;s focus</h2>
               {featuredMission ? (
                 <MiniMissionCard
                   mission={featuredMission}
@@ -232,63 +400,64 @@ export default function DashboardPage() {
                 />
               ) : (
                 <motion.div
-                  whileHover={{ scale: 1.02, y: -4, boxShadow: 'var(--shadow-orange)' }}
-                  className="rounded-2xl p-5 cursor-pointer backdrop-blur-lg"
-                  style={{ background: 'var(--surface)', border: '1px solid var(--orange-border)' }}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.995 }}
+                  className="retro-slab retro-slab--hover p-5 cursor-pointer"
                   onClick={() => router.push('/counselor')}
                 >
-                  <p className="text-[10px] font-bold tracking-widest uppercase mb-1" style={{ color: 'var(--orange)' }}>SYSTEM INITIALIZATION</p>
-                  <h3 className="text-base font-bold mb-1" style={{ fontFamily: 'Outfit, sans-serif' }}>Complete your career intake</h3>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Provide telemetry so PARICHAYA can build your personalized HUD.</p>
-                  <span className="inline-block mt-3 text-xs font-semibold" style={{ color: 'var(--orange)' }}>Initialize →</span>
+                  <span className="retro-tag retro-tag--teal mb-2">System initialization</span>
+                  <h3 className="text-base font-black uppercase" style={{ fontFamily: 'Outfit, sans-serif', color: 'var(--retro-ink)' }}>
+                    Complete your career intake
+                  </h3>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>Provide telemetry so PARICHAYA can build your personalized HUD.</p>
+                  <span className="inline-block mt-3 text-xs font-black uppercase tracking-wide" style={{ color: 'var(--retro-orange-dark)' }}>Initialize →</span>
                 </motion.div>
               )}
             </motion.div>
 
             {/* Quick actions */}
             <motion.div variants={itemVariants}>
-              <p className="text-[10px] font-bold tracking-widest uppercase mb-3" style={{ color: 'var(--text-muted)' }}>Quick Access</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {QUICK_ACTIONS.map(a => (
+              <h2 className="retro-slab-title text-lg mb-3">Choose a workshop</h2>
+              <div className="flex gap-3 overflow-x-auto pb-2 -mx-2 px-2">
+                {QUICK_ACTIONS.map((a, i) => (
                   <motion.button
                     key={a.label}
-                    whileHover={{ scale: 1.05, y: -4, boxShadow: `0 8px 25px ${a.bg}` }}
-                    whileTap={{ scale: 0.98 }}
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => router.push(a.href)}
-                    className="flex flex-col items-center gap-2 p-4 rounded-2xl backdrop-blur-md"
-                    style={{ background: 'var(--surface)', border: `1px solid ${a.border}` }}
+                    className="retro-slab retro-slab--tight retro-slab--hover flex items-center gap-2 h-14 px-4 shrink-0 text-sm"
                   >
-                    <span className="text-2xl drop-shadow-md">{a.icon}</span>
-                    <span className="text-xs font-bold tracking-wide" style={{ color: a.color }}>{a.label}</span>
+                    <span className="text-lg">{a.icon}</span>
+                    <span className="font-black uppercase tracking-wide whitespace-nowrap" style={{ color: `var(${a.accent})` }}>{a.label}</span>
                   </motion.button>
                 ))}
               </div>
             </motion.div>
 
             {/* Skill Snapshot */}
-            <motion.div variants={itemVariants}>
-              <p className="text-[10px] font-bold tracking-widest uppercase mb-3" style={{ color: 'var(--text-muted)' }}>Telemetry Breakdown</p>
-              <div
-                className="rounded-2xl p-6 space-y-5 backdrop-blur-lg"
-                style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-              >
-                {SKILL_SNAPSHOT.map((skill, i) => (
-                  <div key={skill.name}>
+            <motion.div variants={itemVariants} className="retro-slab p-6">
+              <h2 className="retro-slab-title text-lg mb-5">Your readiness snapshot</h2>
+              <div className="space-y-5">
+                {SKILL_ROWS.map((skill, i) => {
+                  const value = scores[skill.key] || 0;
+                  return (
+                  <div key={skill.key}>
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>{skill.name}</span>
-                      <span className="text-xs font-bold font-mono" style={{ color: skill.color, textShadow: `0 0 8px ${skill.color}` }}>{skill.value}%</span>
+                      <span className="text-xs font-black uppercase tracking-wide" style={{ color: 'var(--retro-ink)' }}>{skill.name}</span>
+                      <span className="text-xs font-black font-mono" style={{ color: value > 0 ? skill.color : 'var(--text-muted)' }}>{value}%</span>
                     </div>
-                    <div className="h-1.5 bg-black/40 rounded-full overflow-hidden border border-white/5">
+                    <div className="h-2.5 rounded-full overflow-hidden border-2" style={{ background: '#e6dcc2', borderColor: 'var(--retro-ink)' }}>
                       <motion.div
-                        className="h-full rounded-full"
-                        style={{ background: skill.color, boxShadow: `0 0 10px ${skill.color}` }}
+                        className="h-full"
+                        style={{ background: skill.color }}
                         initial={{ width: 0 }}
-                        animate={{ width: `${skill.value}%` }}
+                        animate={{ width: `${value}%` }}
                         transition={{ duration: 1, delay: 0.3 + (i * 0.1), ease: 'easeOut' }}
                       />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </motion.div>
 
@@ -298,67 +467,103 @@ export default function DashboardPage() {
           <div className="lg:col-span-4 space-y-6">
 
             {/* Career Readiness Ring */}
-            <motion.div variants={itemVariants}>
-              <p className="text-[10px] font-bold tracking-widest uppercase mb-3" style={{ color: 'var(--text-muted)' }}>Combat Readiness</p>
-              <div
-                className="rounded-2xl p-6 flex flex-col items-center backdrop-blur-lg"
-                style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-              >
-                <ReadinessRing score={readiness} />
-                <div className="w-full mt-6 space-y-3">
-                  {READINESS_CATS.map((cat, i) => (
-                    <div key={cat.label} className="flex items-center justify-between gap-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>{cat.label}</span>
-                      <div className="flex items-center gap-2">
-                        <div className="w-16 h-1 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                          <motion.div 
-                            className="h-full rounded-full" 
-                            style={{ background: cat.color, boxShadow: `0 0 5px ${cat.color}` }}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${cat.score}%` }}
-                            transition={{ duration: 0.8, delay: 0.5 + (i * 0.1) }}
-                          />
-                        </div>
-                        <span className="text-[10px] font-bold font-mono w-6 text-right" style={{ color: cat.color }}>{cat.score}</span>
+            <motion.div variants={itemVariants} className="retro-slab p-6 flex flex-col items-center">
+              <h2 className="retro-slab-title text-lg mb-5 w-full">Career readiness</h2>
+              <ReadinessRing score={readiness} />
+              <div className="w-full mt-6 space-y-3">
+                {READINESS_CATS.map((cat, i) => {
+                  const value = scores[cat.key] || 0;
+                  return (
+                  <div key={cat.label} className="flex items-center justify-between gap-3">
+                    <span className="text-[10px] font-black uppercase tracking-wide" style={{ color: 'var(--retro-ink)' }}>{cat.label}</span>
+                    <div className="flex items-center gap-2">
+                      <div className="w-16 h-2 rounded-full overflow-hidden border-2" style={{ background: '#e6dcc2', borderColor: 'var(--retro-ink)' }}>
+                        <motion.div
+                          className="h-full"
+                          style={{ background: cat.color }}
+                          initial={{ width: 0 }}
+                          animate={{ width: `${value}%` }}
+                          transition={{ duration: 0.8, delay: 0.5 + (i * 0.1) }}
+                        />
                       </div>
+                      <span className="text-[10px] font-black font-mono w-6 text-right" style={{ color: value > 0 ? cat.color : 'var(--text-muted)' }}>{value}</span>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                  );
+                })}
               </div>
             </motion.div>
 
-            {/* AI Recommendation */}
-            <motion.div variants={itemVariants}
-              className="rounded-2xl p-5 backdrop-blur-lg"
-              style={{ background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.2)' }}
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🤖</span>
-                <span className="text-[10px] font-bold tracking-widest uppercase" style={{ color: 'var(--emerald)', textShadow: '0 0 5px rgba(16,185,129,0.5)' }}>COACH DIRECTIVE</span>
+            {/* Next Best Action */}
+            <motion.div variants={itemVariants} className="retro-slab p-5">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="retro-tag retro-tag--orange">Next action</span>
               </div>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Based on current telemetry, prioritize <span className="font-bold text-white">SQL query optimization</span> and <span className="font-bold text-white">STAR-method communication</span> before engaging in the next mock interview.
+              <p className="text-sm leading-relaxed mb-3" style={{ color: 'var(--retro-ink)' }}>
+                {nextActionLoading ? 'Thinking…' : (nextAction ? nextAction.split('|')[0].trim() : 'Loading suggestion…')}
               </p>
+              <button
+                onClick={() => router.push((nextAction?.split('|')[1] || '/ats').trim())}
+                className="retro-button retro-button--ghost text-xs"
+              >
+                DO IT →
+              </button>
+            </motion.div>
+
+            {/* AI Recommendation */}
+            <motion.div
+              variants={itemVariants}
+              className="retro-slab retro-slab--teal p-5"
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <span className="retro-sticker retro-sticker--sm retro-sticker--mint">🤖</span>
+                <span className="retro-tag retro-tag--ink">Coach&apos;s note</span>
+              </div>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--retro-ink)' }}>
+                {weakestSkill
+                  ? <>Your lowest measured area is <span className="font-extrabold">{weakestSkill.label} ({scores[weakestSkill.key]}%)</span>. Focus your next practice session there; new assessments update this recommendation automatically.</>
+                  : <>You have no assessment data yet — every score above is <span className="font-extrabold">0%</span>. Run the AI counsellor intake so PARICHAYA can measure your actual strengths.</>}
+              </p>
+            </motion.div>
+
+            {/* Activity feed */}
+            <motion.div variants={itemVariants} className="retro-slab p-4">
+              <h2 className="retro-slab-title text-lg mb-3">Activity feed</h2>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {activityFeed.length === 0 && (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No recent activity.</p>
+                )}
+                {activityFeed.map((a, i) => (
+                  <div key={i} className="text-xs font-mono flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+                    <span>{new Date(a.timestamp).toTimeString().slice(0,5)}</span>
+                    <span>⚔️</span>
+                    <span className="truncate">{a.gameName || a.title || a.type || 'Activity'} — +{a.xp || 0} XP</span>
+                  </div>
+                ))}
+              </div>
             </motion.div>
 
             {/* All Missions */}
             {missions.length > 1 && (
               <motion.div variants={itemVariants}>
-                <p className="text-[10px] font-bold tracking-widest uppercase mb-3" style={{ color: 'var(--text-muted)' }}>Mission Log</p>
-                <div className="space-y-2">
-                  {missions.slice(1).map(m => (
+                <h2 className="retro-slab-title text-lg mb-3">Mission log</h2>
+                <div className="space-y-2.5">
+                  {missions.slice(1).map((m, idx) => (
                     <motion.div
                       key={m.id}
-                      whileHover={{ scale: 1.02, x: 4, background: 'var(--surface-hover)', borderColor: 'var(--border-strong)' }}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.995 }}
                       onClick={() => router.push(m.targetUrl || '/arena')}
-                      className="flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer backdrop-blur-sm"
-                      style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
+                      className="retro-slab retro-slab--tight retro-slab--hover flex items-center gap-3 px-4 py-3 cursor-pointer"
                     >
+                      <span className={`retro-sticker retro-sticker--sm ${idx % 2 === 0 ? 'retro-sticker--mint' : 'retro-sticker--sand'} font-mono font-black`}>
+                        {idx + 2}
+                      </span>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>{m.title}</p>
-                        <p className="text-[9px] uppercase tracking-wider mt-0.5" style={{ color: 'var(--text-muted)' }}>{m.category} · {m.difficulty}</p>
+                        <p className="text-xs font-black uppercase truncate" style={{ color: 'var(--retro-ink)' }}>{m.title}</p>
+                        <p className="text-[9px] uppercase tracking-wider mt-1" style={{ color: 'var(--text-muted)' }}>{m.category} · {m.difficulty}</p>
                       </div>
-                      <span className="text-xs font-bold font-mono shrink-0" style={{ color: 'var(--orange)' }}>+{m.xpBounty}</span>
+                      <span className="retro-tag retro-tag--orange retro-pop--sm shrink-0">+{m.xpBounty}</span>
                     </motion.div>
                   ))}
                 </div>
@@ -367,6 +572,61 @@ export default function DashboardPage() {
           </div>
         </div>
       </motion.div>
+
+      {/* First-run intake prompt — only for accounts with no assessment evidence */}
+      {showIntakePrompt && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          style={{ background: 'rgba(17, 23, 20, 0.55)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="intake-prompt-title"
+        >
+          <div className="retro-page w-full max-w-lg">
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              className="retro-slab p-6"
+            >
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <span className="retro-tag retro-tag--orange">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--retro-orange)' }} />
+                  Coach&apos;s note
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissIntakePrompt}
+                  aria-label="Dismiss"
+                  className="text-lg font-black leading-none px-2 py-1"
+                  style={{ color: 'var(--retro-ink)' }}
+                >
+                  ×
+                </button>
+              </div>
+
+              <h2 id="intake-prompt-title" className="retro-title text-2xl mb-2">
+                No readiness data yet.
+              </h2>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                You haven&apos;t taken any assessment — no resume audit, mock interview,
+                DSA drill or communication game — so your readiness stays at{' '}
+                <span className="font-extrabold" style={{ color: 'var(--retro-ink)' }}>0%</span>.
+                Run the AI counsellor intake and PARICHAYA will assess you for real.
+              </p>
+
+              <div className="flex flex-wrap gap-3 mt-5">
+                <button type="button" onClick={startAssessment} className="retro-button">
+                  Assess me now →
+                </button>
+                <button type="button" onClick={dismissIntakePrompt} className="retro-button retro-button--ghost">
+                  Later
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

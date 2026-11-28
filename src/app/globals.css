@@ -1,12 +1,31 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
 @import "tailwindcss";
 
 /* ============================================================
-   PARICHAYA AURA 2.0 — Modern SaaS Warm Gradient Theme
+   PARICHAYA AURA 2.0 — Retro Paper Theme
+   Cream stock, deep-green ink, orange letterpress, mint accents
    ============================================================ */
 
 :root {
-  /* Brand Colors */
+  /* --- Retro palette --- */
+  --retro-ink: #173b32;
+  --retro-ink-deep: #0e2721;
+  --retro-cream: #fff8e6;
+  --retro-paper: #fffdf4;
+  --retro-sand: #f2e6c9;
+  --retro-orange: #f36b2a;
+  --retro-orange-dark: #c94c18;
+  --retro-orange-soft: #ffe8d2;
+  --retro-green: #4fbf94;
+  --retro-green-dark: #2a8a67;
+  --retro-green-soft: #9fdcb9;
+  --retro-mint: #e2f8ea;
+  --retro-mint-deep: #c9f0d9;
+  --retro-teal: #2ec4b6;
+  --retro-teal-dark: #14897f;
+  --retro-teal-soft: #dcf7f3;
+  --retro-shadow: 4px 4px 0 var(--retro-ink);
+
+  /* --- Legacy brand tokens --- */
   --orange-primary: #F95721;
   --orange-hover:   #E04815;
   --orange-glow:    rgba(249, 87, 33, 0.25);
@@ -14,24 +33,31 @@
   --yellow-glow:    #FFE666;
   --slate-dark:     #0F172A;
   --slate-header:   #18181B;
-  
-  /* Core UI Colors */
-  --bg-main:        #FAF7F2;
-  --bg-paper:       #FFFFFF;
-  --border-subtle:  #E2E8F0;
-  --text-main:      #0F172A;
-  --text-muted:     #64748B;
-  
-  /* Modern SaaS Shadows & Radii */
-  --shadow-card:    0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 4px 12px -2px rgba(0, 0, 0, 0.02);
-  --shadow-card-hover: 0 20px 35px -10px rgba(249, 87, 33, 0.12), 0 8px 16px -4px rgba(0, 0, 0, 0.04);
-  --shadow-glow:    0 0 25px rgba(249, 87, 33, 0.3);
+
+  /* --- Core UI tokens (retro defaults) --- */
+  --bg-base:        var(--retro-cream);
+  --bg-main:        var(--retro-cream);
+  --bg-paper:       var(--retro-paper);
+  --surface:        var(--retro-paper);
+  --surface-hover:  #fff4d6;
+  --border-subtle:  rgba(23, 59, 50, 0.28);
+  --border:         rgba(23, 59, 50, 0.32);
+  --border-strong:  var(--retro-ink);
+  --text-main:      var(--retro-ink);
+  --text-primary:   var(--retro-ink);
+  --text-secondary: #3d6154;
+  --text-muted:     #6d8779;
+
+  --shadow-card:    4px 4px 0 rgba(23, 59, 50, 0.9);
+  --shadow-card-hover: 6px 6px 0 var(--retro-ink);
+  --shadow-glow:    4px 4px 0 var(--retro-ink);
+  --shadow-orange:  5px 5px 0 var(--retro-ink);
 
   /* Radii */
-  --radius-sm:      8px;
+  --radius-sm:      10px;
   --radius-md:      14px;
   --radius-lg:      20px;
-  --radius-xl:      28px;
+  --radius-xl:      26px;
   --radius-full:    9999px;
 
   /* Transitions */
@@ -41,9 +67,30 @@
 @theme {
   --color-brand-orange: #F95721;
   --color-brand-amber:  #FF9F1C;
-  --font-sans:          'Inter', system-ui, sans-serif;
-  --font-heading:       'Outfit', system-ui, sans-serif;
-  --font-mono:          'JetBrains Mono', monospace;
+  --font-sans:          var(--font-inter), system-ui, sans-serif;
+  --font-heading:       var(--font-outfit), system-ui, sans-serif;
+  --font-mono:          var(--font-jetbrains-mono), monospace;
+
+  --color-surface-0: var(--retro-cream);
+  --color-surface-1: var(--retro-paper);
+  --color-surface-2: var(--retro-sand);
+  --color-surface-3: var(--retro-mint);
+  --color-border: var(--border);
+  --color-border-active: var(--retro-ink);
+  --color-text-primary: var(--retro-ink);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--retro-teal);
+  --color-accent-dim: var(--retro-teal-dark);
+  --color-warn: var(--retro-orange);
+  --color-danger: var(--retro-orange-dark);
+  --color-info: var(--retro-teal-dark);
+  --font-display: var(--font-jetbrains-mono, "JetBrains Mono", monospace);
+  --font-body: var(--font-inter, "Inter", sans-serif);
+  --radius-card: 4px;
+  --radius-input: 2px;
+  --shadow-card: 3px 3px 0 #000;
+  --shadow-card-hover: 5px 5px 0 #000;
 }
 
 /* ============================================================
@@ -54,49 +101,578 @@
     box-sizing: border-box;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   html {
     scroll-behavior: smooth;
   }
 
   body {
     font-family: 'Inter', system-ui, sans-serif;
-    background-color: var(--bg-main);
-    color: var(--text-main);
+    background-color: var(--retro-cream);
+    color: var(--retro-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    /* Soft glowing atmospheric gradient matching reference UI */
-    background-image: 
-      radial-gradient(circle at 10% 10%, rgba(255, 237, 213, 0.7) 0%, transparent 45%),
-      radial-gradient(circle at 90% 40%, rgba(254, 215, 170, 0.5) 0%, transparent 50%),
-      radial-gradient(circle at 50% 95%, rgba(254, 240, 138, 0.3) 0%, transparent 50%);
-    background-attachment: fixed;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Outfit', system-ui, sans-serif;
-    color: var(--text-main);
-    line-height: 1.15;
-    letter-spacing: -0.02em;
+    color: var(--retro-ink);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
   }
 
-  /* Custom scrollbar */
-  ::-webkit-scrollbar       { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: var(--bg-main); }
-  ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--orange-primary); }
+  ::-webkit-scrollbar       { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--retro-cream); }
+  ::-webkit-scrollbar-thumb { background: #cbbf9f; border-radius: 9999px; border: 2px solid var(--retro-cream); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--retro-orange); }
 
   ::selection {
-    background: #FFEDD5;
-    color: var(--orange-primary);
+    background: var(--retro-orange);
+    color: var(--retro-paper);
   }
 }
 
 /* ============================================================
-   MODERN SAAS UTILITIES & COMPONENTS
+   UTILITIES & COMPONENTS
    ============================================================ */
 @layer utilities {
 
-  /* --- Modern SaaS Cards --- */
+  /* ---------- Retro page canvas ---------- */
+  .retro-page {
+    position: relative;
+    min-height: 100vh;
+    color: var(--retro-ink);
+    background-color: #fffdf6;
+    background-image:
+      linear-gradient(rgba(23, 59, 50, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(23, 59, 50, 0.055) 1px, transparent 1px),
+      radial-gradient(circle at 6% 0%, rgba(243, 107, 42, 0.16), transparent 38%),
+      radial-gradient(circle at 96% 2%, rgba(46, 196, 182, 0.18), transparent 42%),
+      linear-gradient(170deg, #fffdf6 0%, #fffaf0 55%, #f2fbf6 100%);
+    background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+  }
+
+  .retro-app {
+    color: var(--retro-ink);
+    background-color: #fff7e3;
+    background-image:
+      radial-gradient(rgba(23, 59, 50, 0.10) 1px, transparent 1.2px),
+      radial-gradient(circle at 100% 0%, rgba(79, 191, 148, 0.24), transparent 48%),
+      linear-gradient(165deg, #fff9e7 0%, #f6fbe9 60%, #e0f6e6 100%);
+    background-size: 14px 14px, 100% 100%, 100% 100%;
+  }
+
+  /* Inside the app shell the page sits on the shell backdrop. */
+  .retro-app .retro-page {
+    background-image:
+      linear-gradient(rgba(23, 59, 50, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(23, 59, 50, 0.045) 1px, transparent 1px);
+    background-size: 28px 28px, 28px 28px;
+    background-color: transparent;
+    min-height: 100%;
+  }
+
+  /* Shared retro tokens, scoped so app screens inherit the paper palette
+     even when their components still reference the older token names. */
+  .retro-page,
+  .retro-app {
+    --bg-base: #fff8e6;
+    --bg-main: #fff8e6;
+    --bg-paper: var(--retro-paper);
+    --surface: var(--retro-paper);
+    --surface-hover: #fff4d6;
+    --border: rgba(23, 59, 50, 0.34);
+    --border-strong: var(--retro-ink);
+    --text-primary: var(--retro-ink);
+    --text-main: var(--retro-ink);
+    --text-secondary: #3d6154;
+    --text-muted: #6d8779;
+    --orange: var(--retro-orange);
+    --orange-soft: var(--retro-orange-soft);
+    --orange-border: var(--retro-ink);
+    --orange-glow: rgba(243, 107, 42, 0.3);
+    --emerald: #34a97b;
+    --teal: #34a97b;
+    --cyan: #2a8a67;
+    --blue: #c94c18;
+    --indigo: #c94c18;
+    --purple: #c94c18;
+  }
+
+  /* ---------- Retro building blocks ---------- */
+  .retro-panel,
+  .retro-card {
+    position: relative;
+    background: var(--retro-paper);
+    border: 3px solid var(--retro-ink);
+    border-radius: 20px;
+    box-shadow: 5px 5px 0 var(--retro-ink);
+  }
+
+  .retro-card--flat {
+    box-shadow: none;
+  }
+
+  .retro-kicker {
+    color: var(--retro-green-dark);
+    font: 800 11px/1.1 'JetBrains Mono', monospace;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  .retro-title {
+    color: var(--retro-ink);
+    font-family: 'Outfit', sans-serif;
+    font-weight: 900;
+    letter-spacing: -.05em;
+    line-height: .98;
+  }
+
+  .retro-lede {
+    color: #3d6154;
+    font-weight: 500;
+  }
+
+  .retro-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .4rem .85rem;
+    border: 2px solid #111;
+    border-radius: 999px;
+    background: var(--retro-mint);
+    color: var(--retro-ink);
+    font: 800 11px/1 'JetBrains Mono', monospace;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .retro-chip--orange { background: var(--retro-orange-soft); }
+  .retro-chip--sand   { background: var(--retro-sand); }
+
+  .retro-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    border: 2px solid #111;
+    border-radius: 999px;
+    padding: .9rem 1.4rem;
+    background: var(--retro-orange);
+    color: #fffdf4;
+    font: 800 .85rem/1 'Outfit', sans-serif;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    box-shadow: 4px 4px 0 #111;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    cursor: pointer;
+  }
+  .retro-button:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--retro-ink);
+    background: var(--retro-orange-dark);
+  }
+  .retro-button:active {
+    transform: translate(1px, 1px);
+    box-shadow: 2px 2px 0 var(--retro-ink);
+  }
+  .retro-button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: 3px 3px 0 var(--retro-ink);
+  }
+  .retro-button--green { background: var(--retro-green); }
+  .retro-button--green:hover { background: var(--retro-green-dark); }
+  .retro-button--ghost {
+    background: var(--retro-paper);
+    color: var(--retro-ink);
+  }
+  .retro-button--ghost:hover {
+    background: var(--retro-mint);
+    color: var(--retro-ink);
+  }
+
+  .retro-button:focus-visible,
+  .retro-input:focus-visible,
+  .retro-link:focus-visible {
+    outline: 3px solid var(--retro-green);
+    outline-offset: 3px;
+  }
+
+  .retro-input {
+    width: 100%;
+    border: 2px solid var(--retro-ink);
+    border-radius: 12px;
+    padding: .85rem 1rem;
+    background: #fffdf4;
+    color: var(--retro-ink);
+    font-weight: 600;
+    font-size: .95rem;
+  }
+  .retro-input::placeholder { color: #8a9e94; font-weight: 500; }
+
+  .retro-link {
+    color: var(--retro-ink);
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--retro-orange);
+    text-underline-offset: 4px;
+  }
+  .retro-link:hover { color: var(--retro-orange-dark); }
+
+  .retro-rule {
+    height: 3px;
+    background: var(--retro-ink);
+    border: 0;
+  }
+
+  .retro-halftone {
+    background-image: radial-gradient(rgba(23, 59, 50, .28) 1px, transparent 1.2px);
+    background-size: 9px 9px;
+  }
+
+  .retro-nav {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 250, 236, .92);
+    backdrop-filter: blur(10px);
+    border-bottom: 3px solid var(--retro-ink);
+  }
+
+  .retro-nav-link {
+    font: 800 .8rem/1 'Outfit', sans-serif;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #34564a;
+    padding: .5rem .25rem;
+    border-bottom: 2px solid transparent;
+  }
+  .retro-nav-link:hover {
+    color: var(--retro-ink);
+    border-bottom-color: var(--retro-orange);
+  }
+
+  .retro-stat {
+    border-left: 3px solid var(--retro-ink);
+    padding-left: 1rem;
+  }
+
+  .retro-faq {
+    border: 3px solid var(--retro-ink);
+    border-radius: 16px;
+    background: var(--retro-paper);
+    box-shadow: 4px 4px 0 var(--retro-ink);
+    overflow: hidden;
+  }
+  .retro-faq + .retro-faq { margin-top: .85rem; }
+  .retro-faq summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 1.1rem 1.2rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .retro-faq summary::-webkit-details-marker { display: none; }
+  .retro-faq summary::after {
+    content: '+';
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--retro-orange-dark);
+  }
+  .retro-faq[open] summary::after { content: '−'; }
+  .retro-faq[open] summary { background: var(--retro-mint); border-bottom: 2px solid var(--retro-ink); }
+
+  /* ---------- Retro overrides for existing app screens ----------
+     The feature screens still carry utility classes from the previous
+     light theme. These scoped rules retint those utilities to paper,
+     ink, orange and mint without touching their functional markup. */
+
+  /* Surfaces */
+  .retro-page .bg-white,
+  .retro-page .bg-white\/90,
+  .retro-page .bg-white\/85,
+  .retro-page .bg-white\/80,
+  .retro-page .card {
+    background-color: var(--retro-paper) !important;
+  }
+  .retro-page .bg-slate-50,
+  .retro-page .bg-slate-50\/60,
+  .retro-page .bg-slate-100,
+  .retro-page .bg-slate-200 {
+    background-color: #f3ead2 !important;
+  }
+  .retro-page .bg-orange-50,
+  .retro-page .bg-orange-50\/20,
+  .retro-page .bg-orange-50\/50,
+  .retro-page .bg-orange-100,
+  .retro-page .bg-orange-500\/10 {
+    background-color: var(--retro-orange-soft) !important;
+  }
+  .retro-page .bg-emerald-50,
+  .retro-page .bg-emerald-100,
+  .retro-page .bg-emerald-500\/10,
+  .retro-page .bg-teal-50,
+  .retro-page .bg-teal-500\/10 {
+    background-color: var(--retro-teal-soft) !important;
+  }
+  .retro-page .bg-emerald-500,
+  .retro-page .bg-teal-500 {
+    background-color: var(--retro-teal) !important;
+  }
+  .retro-page .border-emerald-600,
+  .retro-page .border-emerald-500 {
+    border-color: var(--retro-ink) !important;
+  }
+  .retro-page .bg-rose-50,
+  .retro-page .bg-rose-100 {
+    background-color: #ffe1d6 !important;
+  }
+  .retro-page .bg-amber-50,
+  .retro-page .bg-amber-100 {
+    background-color: #fff0c4 !important;
+  }
+  .retro-page .bg-black\/40,
+  .retro-page .bg-black\/50,
+  .retro-page .bg-black\/60 {
+    background-color: #e6dcc2 !important;
+  }
+
+  /* Borders */
+  .retro-page [class*="border-slate"],
+  .retro-page [class*="border-white"],
+  .retro-page [class*="border-orange"],
+  .retro-page [class*="border-emerald"],
+  .retro-page [class*="border-teal"],
+  .retro-page [class*="border-amber"],
+  .retro-page [class*="border-rose"] {
+    border-color: rgba(23, 59, 50, 0.42) !important;
+  }
+  .retro-page .rounded-3xl {
+    border-radius: 18px;
+    border-width: 3px;
+    border-style: solid;
+    border-color: var(--retro-ink) !important;
+    box-shadow: 4px 4px 0 rgba(23, 59, 50, 0.88) !important;
+  }
+
+  /* Text */
+  .retro-page .text-slate-900,
+  .retro-page .text-slate-800,
+  .retro-page .text-slate-700 {
+    color: var(--retro-ink) !important;
+  }
+  .retro-page .text-slate-600,
+  .retro-page .text-slate-500 {
+    color: #3d6154 !important;
+  }
+  .retro-page .text-slate-400 {
+    color: #6d8779 !important;
+  }
+  .retro-page .text-\[\#F95721\],
+  .retro-page .text-orange-500,
+  .retro-page .text-orange-600 {
+    color: var(--retro-orange-dark) !important;
+  }
+  .retro-page .text-emerald-600,
+  .retro-page .text-emerald-700,
+  .retro-page .text-teal-600,
+  .retro-page .text-teal-700 {
+    color: var(--retro-teal-dark) !important;
+  }
+  .retro-page .text-amber-900,
+  .retro-page .text-amber-800,
+  .retro-page .text-amber-700 {
+    color: var(--retro-orange-dark) !important;
+  }
+  .retro-page .text-emerald-500,
+  .retro-page .text-teal-500 {
+    color: var(--retro-green) !important;
+  }
+  .retro-page .text-rose-600,
+  .retro-page .text-rose-700 {
+    color: #a83a1c !important;
+  }
+  .retro-page .text-white { color: #fffdf4 !important; }
+
+  /* Flat ink shadows replace glows */
+  .retro-page [class*="shadow-"] {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Solid orange instead of gradients */
+  .retro-page [class*="bg-gradient-to"] {
+    background-image: none !important;
+    background-color: var(--retro-orange) !important;
+    color: #fffdf4 !important;
+  }
+
+  /* Form controls */
+  .retro-page textarea,
+  .retro-page select,
+  .retro-page input[type="text"],
+  .retro-page input[type="email"],
+  .retro-page input[type="password"],
+  .retro-page .input-field {
+    background-color: #fffdf4 !important;
+    border: 2px solid var(--retro-ink) !important;
+    border-radius: 12px !important;
+    color: var(--retro-ink) !important;
+    box-shadow: none !important;
+  }
+  .retro-page textarea:focus,
+  .retro-page input:focus {
+    outline: 3px solid var(--retro-green);
+    outline-offset: 2px;
+  }
+  .retro-page input[type="range"] { accent-color: var(--retro-orange); }
+
+  /* Progress tracks */
+  .retro-page .h-1\.5,
+  .retro-page .h-3\.5 {
+    border: 1px solid rgba(23, 59, 50, 0.5) !important;
+  }
+
+  /* ---------- AI Counsellor treatment ----------
+     The counsellor screen sets the house style: white cards, a 4px ink
+     border and a hard offset shadow that lifts into orange or teal on
+     hover. Dashboard, mock interview and roadmap build on these. */
+  .retro-slab,
+  .retro-page .card {
+    background: #ffffff !important;
+    border: 4px solid #111 !important;
+    border-radius: 20px !important;
+    box-shadow: 8px 8px 0 #111 !important;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+
+  .retro-slab--tight {
+    border-width: 3px !important;
+    box-shadow: 4px 4px 0 #111 !important;
+  }
+
+  .retro-slab--hover:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--retro-orange) !important;
+    box-shadow: 12px 12px 0 var(--retro-orange) !important;
+  }
+
+  .retro-slab--green:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--retro-teal) !important;
+    box-shadow: 12px 12px 0 var(--retro-teal) !important;
+  }
+
+  .retro-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .35rem .8rem;
+    border: 2px solid #111;
+    border-radius: 999px;
+    background: var(--retro-mint);
+    color: var(--retro-ink);
+    font: 800 10px/1 'JetBrains Mono', monospace;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .retro-tag--orange { background: var(--retro-orange-soft); color: var(--retro-orange-dark); }
+  .retro-tag--teal   { background: var(--retro-teal-soft); color: var(--retro-teal-dark); }
+  .retro-tag--ink    { background: var(--retro-ink); color: #fffdf4; }
+
+  .retro-slab-title {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -.02em;
+    color: var(--retro-ink);
+    border-bottom: 3px solid #111;
+    padding-bottom: .5rem;
+  }
+  .retro-slab-title::before {
+    content: '';
+    flex-shrink: 0;
+    width: .5rem;
+    height: 1em;
+    border: 2px solid #111;
+    border-radius: 3px;
+    background: var(--retro-orange);
+  }
+
+  /* ---------- Sticker tiles & marker highlights ----------
+     Lifted from the reference composition: vivid rounded-square icon
+     stickers with a thick ink outline, and a solid marker block behind
+     a headline word. Orange and teal carry the accents. */
+  .retro-sticker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 3.5rem;
+    height: 3.5rem;
+    border: 3px solid #111;
+    border-radius: 16px;
+    background: var(--retro-orange);
+    color: #fffdf4;
+    box-shadow: 3px 3px 0 #111;
+    font-size: 1.7rem;
+    line-height: 1;
+  }
+  .retro-sticker--teal { background: var(--retro-teal); }
+  .retro-sticker--mint { background: var(--retro-mint); color: var(--retro-ink); }
+  .retro-sticker--sand { background: var(--retro-sand); color: var(--retro-ink); }
+  .retro-sticker--sm {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-width: 2px;
+    border-radius: 12px;
+    box-shadow: 2px 2px 0 #111;
+    font-size: 1.15rem;
+  }
+
+  .retro-highlight {
+    display: inline-block;
+    padding: .02em .16em .06em;
+    border: 3px solid #111;
+    border-radius: 6px;
+    background: var(--retro-orange);
+    color: #fffdf4;
+    box-shadow: 5px 5px 0 #111;
+    transform: rotate(-1.2deg);
+  }
+  .retro-highlight--teal { background: var(--retro-teal); }
+  .retro-highlight--sm {
+    border-width: 2px;
+    box-shadow: 3px 3px 0 #111;
+    padding: 0 .12em .03em;
+  }
+
+  /* ---------- Legacy utilities kept for the arena screens ---------- */
   .card {
     background: var(--bg-paper);
     border: 1px solid var(--border-subtle);
@@ -111,32 +687,31 @@
     border-color: rgba(249, 87, 33, 0.3);
   }
 
-  /* --- Modern SaaS Buttons --- */
   .btn-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     padding: 12px 24px;
-    background: linear-gradient(135deg, #F95721 0%, #FF7A00 100%);
+    background: var(--retro-orange);
     color: #ffffff;
     font-family: 'Outfit', sans-serif;
     font-weight: 700;
     font-size: 15px;
     border-radius: var(--radius-full);
-    border: none;
+    border: 2px solid var(--retro-ink);
     cursor: pointer;
     transition: var(--transition);
-    box-shadow: 0 4px 14px rgba(249, 87, 33, 0.3);
+    box-shadow: 4px 4px 0 var(--retro-ink);
   }
   .btn-primary:hover {
-    background: linear-gradient(135deg, #E04815 0%, #F95721 100%);
-    transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(249, 87, 33, 0.45);
+    background: var(--retro-orange-dark);
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 var(--retro-ink);
   }
   .btn-primary:active {
-    transform: translateY(0);
-    box-shadow: 0 2px 8px rgba(249, 87, 33, 0.2);
+    transform: translate(1px, 1px);
+    box-shadow: 2px 2px 0 var(--retro-ink);
   }
 
   .btn-ghost {
@@ -144,25 +719,21 @@
     align-items: center;
     gap: 8px;
     padding: 10px 20px;
-    background: var(--bg-paper);
-    color: var(--text-main);
+    background: var(--retro-paper);
+    color: var(--retro-ink);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
     font-family: 'Outfit', sans-serif;
-    border: 1px solid var(--border-subtle);
+    border: 2px solid var(--retro-ink);
     border-radius: var(--radius-full);
     cursor: pointer;
     transition: var(--transition);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+    box-shadow: 3px 3px 0 var(--retro-ink);
   }
   .btn-ghost:hover {
-    background: #FFF7ED;
-    border-color: #FFEDD5;
-    color: var(--orange-primary);
-    transform: translateY(-1px);
-  }
-  .btn-ghost:active {
-    transform: translateY(0);
+    background: var(--retro-mint);
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--retro-ink);
   }
 
   /* --- Badges --- */
@@ -175,45 +746,46 @@
     font-weight: 700;
     font-family: 'Outfit', sans-serif;
     border-radius: var(--radius-full);
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-paper);
-    color: var(--text-main);
+    border: 2px solid var(--retro-ink);
+    background: var(--retro-paper);
+    color: var(--retro-ink);
   }
-  .badge-orange { background: #FFF7ED; border-color: #FFEDD5; color: #F95721; }
-  .badge-teal   { background: #F0FDF4; border-color: #DCFCE7; color: #16A34A; }
-  .badge-purple { background: #FAF5FF; border-color: #F3E8FF; color: #9333EA; }
+  .badge-orange { background: var(--retro-orange-soft); color: var(--retro-orange-dark); }
+  .badge-teal   { background: var(--retro-mint); color: var(--retro-green-dark); }
+  .badge-purple { background: #efe7ff; border-color: var(--retro-ink); color: #5b3fa8; }
 
   /* --- Input fields --- */
   .input-field {
     width: 100%;
     padding: 14px 18px;
-    background: var(--bg-paper);
-    border: 1px solid var(--border-subtle);
+    background: var(--retro-paper);
+    border: 2px solid var(--retro-ink);
     border-radius: var(--radius-md);
-    color: var(--text-main);
+    color: var(--retro-ink);
     font-size: 15px;
-    font-weight: 500;
+    font-weight: 600;
     font-family: 'Inter', sans-serif;
     outline: none;
     transition: var(--transition);
   }
   .input-field::placeholder { color: var(--text-muted); }
   .input-field:focus {
-    border-color: var(--orange-primary);
-    box-shadow: 0 0 0 3px rgba(249, 87, 33, 0.15);
+    outline: 3px solid var(--retro-green);
+    outline-offset: 2px;
   }
 
   /* --- Progress bar --- */
   .progress-track {
     width: 100%;
-    height: 10px;
-    background: #F1F5F9;
+    height: 12px;
+    background: #eadfc4;
+    border: 2px solid var(--retro-ink);
     border-radius: var(--radius-full);
     overflow: hidden;
   }
   .progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, #F95721 0%, #FF9F1C 100%);
+    background: var(--retro-orange);
     border-radius: var(--radius-full);
     transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -223,7 +795,118 @@
   .animate-slide-up { animation: slideUp 0.4s ease-out forwards; }
   .animate-float { animation: floatNPC 4s ease-in-out infinite; }
   .animate-pulse-ui { animation: pulseUI 2s infinite; }
-  
+
+  /* ---------- Standing back up to the counsellor slabs ----------
+     The flat-shadow reset above removes every Tailwind shadow, so the
+     slab family re-asserts its own offset shadow at page scope. */
+  .retro-page .retro-slab {
+    box-shadow: 8px 8px 0 #111 !important;
+  }
+  .retro-page .retro-slab--tight {
+    border-width: 3px !important;
+    box-shadow: 4px 4px 0 #111 !important;
+  }
+  .retro-page .retro-slab--hover:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--retro-orange) !important;
+    box-shadow: 12px 12px 0 var(--retro-orange) !important;
+  }
+  .retro-page .retro-slab--green:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--retro-teal) !important;
+    box-shadow: 12px 12px 0 var(--retro-teal) !important;
+  }
+  .retro-page .retro-slab--teal {
+    background: var(--retro-teal-soft) !important;
+  }
+  .retro-page .retro-slab--orange {
+    background: var(--retro-orange-soft) !important;
+  }
+  .retro-page .retro-pop {
+    box-shadow: 4px 4px 0 #111 !important;
+  }
+  .retro-page .retro-pop--sm {
+    box-shadow: 3px 3px 0 #111 !important;
+  }
+
+  /* Shared editorial treatment for the core career-workspace screens. */
+  .retro-studio {
+    background-color: #fffaf0;
+    background-image:
+      linear-gradient(rgba(23, 59, 50, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(23, 59, 50, 0.035) 1px, transparent 1px),
+      radial-gradient(circle at 96% 0%, rgba(46, 196, 182, 0.12), transparent 34%),
+      radial-gradient(circle at 0% 8%, rgba(243, 107, 42, 0.10), transparent 32%);
+    background-size: 32px 32px, 32px 32px, 100% 100%, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat, no-repeat;
+  }
+
+  .retro-studio .retro-slab,
+  .retro-studio .card {
+    background: var(--retro-paper) !important;
+    border: 2px solid rgba(23, 59, 50, 0.9) !important;
+    border-radius: 16px !important;
+    box-shadow: 4px 4px 0 rgba(23, 59, 50, 0.9) !important;
+  }
+
+  .retro-studio .retro-slab--tight {
+    border-width: 2px !important;
+    box-shadow: 3px 3px 0 rgba(23, 59, 50, 0.9) !important;
+  }
+
+  .retro-studio .retro-slab--hover:hover,
+  .retro-studio .retro-slab--green:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--retro-teal-dark) !important;
+    box-shadow: 6px 6px 0 var(--retro-teal-dark) !important;
+  }
+
+  .retro-studio .retro-slab--teal {
+    background: var(--retro-teal-soft) !important;
+  }
+
+  .retro-studio .retro-slab-title {
+    border-bottom-color: rgba(23, 59, 50, 0.28);
+  }
+
+  .retro-studio .retro-tag {
+    border-color: rgba(23, 59, 50, 0.72);
+    letter-spacing: 0.06em;
+  }
+
+  .retro-studio .retro-button {
+    border-color: var(--retro-ink);
+    border-radius: 14px;
+    box-shadow: 3px 3px 0 var(--retro-ink);
+  }
+
+  .retro-studio .retro-button:hover {
+    box-shadow: 5px 5px 0 var(--retro-ink);
+  }
+
+  .retro-studio .retro-button:active {
+    box-shadow: 1px 1px 0 var(--retro-ink);
+  }
+
+  .retro-studio textarea,
+  .retro-studio input[type="text"],
+  .retro-studio input[type="number"] {
+    border-color: rgba(23, 59, 50, 0.55) !important;
+  }
+
+  @media (max-width: 1199px) {
+    .retro-studio .lg\:grid-cols-12 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .retro-studio .lg\:col-span-4,
+    .retro-studio .lg\:col-span-5,
+    .retro-studio .lg\:col-span-7,
+    .retro-studio .lg\:col-span-8 {
+      grid-column: span 1 / span 1;
+    }
+  }
+
   .spin { animation: spin 1s linear infinite; }
 }
 
@@ -246,4 +929,3 @@
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.04); }
 }
-

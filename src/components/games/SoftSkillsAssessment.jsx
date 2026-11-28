@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { SOFT_SKILL_QUESTIONS, computeSoftSkillScore } from '@/lib/softSkillsData';
-import { recordSoftSkillResult, createMission, addXP } from '@/lib/db';
+import { recordSoftSkillResult, createMission, awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 import CatCoach from '@/components/CatCoach';
 
@@ -17,6 +17,7 @@ export default function SoftSkillsAssessment({ onBack }) {
   const [shuffledOptions, setShuffledOptions] = useState([]);
   const [streak, setStreak] = useState(0);
   const [catState, setCatState] = useState('idle');
+  const [xpAwarded, setXpAwarded] = useState(null);
 
   const q = SOFT_SKILL_QUESTIONS[currentIdx];
 
@@ -68,8 +69,15 @@ export default function SoftSkillsAssessment({ onBack }) {
 
       if (user?.email) {
         await recordSoftSkillResult(user.email, report);
-        const u = await addXP(user.email, 200);
-        if (u) updateUser(u);
+        const reward = await awardArenaXP(user.email, {
+          gameId: 'softskills',
+          gameName: 'Soft Skills Battle Arena',
+          amount: 200,
+          score: report.overallScore,
+          completed: true
+        });
+        if (reward.user) updateUser(reward.user);
+        setXpAwarded(reward.awardedXP);
 
         if (report.weakestAreas && report.weakestAreas.length > 0) {
           await createMission(user.email, {
@@ -151,7 +159,12 @@ export default function SoftSkillsAssessment({ onBack }) {
               <h3 className="text-2xl font-black font-['Outfit'] uppercase text-zinc-100 mt-1">
                 {scoreReport.overallScore >= 80 ? '👑 Executive Communicator' : scoreReport.overallScore >= 60 ? '🚀 Senior Strategist' : '💬 Emerging Communicator'}
               </h3>
-              <p className="text-xs text-zinc-400 mt-1">XP Bounty Awarded: <span className="text-[#2EC4B6] font-extrabold">+200 XP</span></p>
+              <p className="text-xs text-zinc-400 mt-1">
+                XP Bounty Awarded:{' '}
+                <span className="text-[#2EC4B6] font-extrabold">
+                  {!user?.email ? 'Sign in to save XP.' : xpAwarded === null ? 'Saving reward...' : `+${xpAwarded} XP`}
+                </span>
+              </p>
             </div>
             <div className="text-3xl font-black text-emerald-400 bg-emerald-500/10 px-6 py-4 rounded-2xl border border-emerald-500/40 shadow-lg">
               {scoreReport.overallScore}% Score

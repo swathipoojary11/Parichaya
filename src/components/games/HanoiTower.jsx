@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function HanoiTower({ onBack }) {
@@ -13,6 +13,7 @@ export default function HanoiTower({ onBack }) {
   const [selectedPeg, setSelectedPeg] = useState(null);
   const [moves, setMoves] = useState(0);
   const [isSolved, setIsSolved] = useState(false);
+  const [xpEarned, setXpEarned] = useState(null);
 
   const diskColors = {
     1: '#FF7A18', // Smallest - Orange
@@ -65,8 +66,15 @@ export default function HanoiTower({ onBack }) {
         if (newPegs.C.length === 3) {
           setIsSolved(true);
           if (user?.email) {
-            const u = await addXP(user.email, 150);
-            if (u) updateUser(u);
+            const reward = await awardArenaXP(user.email, {
+              gameId: 'hanoi',
+              gameName: 'Tower of Hanoi',
+              amount: 150,
+              score: moves + 1,
+              completed: true
+            });
+            if (reward.user) updateUser(reward.user);
+            setXpEarned(reward.awardedXP);
           }
         }
       } else {
@@ -81,6 +89,7 @@ export default function HanoiTower({ onBack }) {
     setSelectedPeg(null);
     setMoves(0);
     setIsSolved(false);
+    setXpEarned(null);
   };
 
   return (
@@ -201,7 +210,13 @@ export default function HanoiTower({ onBack }) {
           <h3 className="text-2xl font-black font-['Outfit'] uppercase text-emerald-300">
             Tower Solved in {moves} Moves!
           </h3>
-          <p className="text-xs text-zinc-300 font-bold">+150 XP Awarded to your Career Catalyst Profile!</p>
+          <p className="text-xs text-zinc-300 font-bold">
+            {!user?.email
+              ? 'Sign in to save XP.'
+              : xpEarned === null
+                ? 'Saving reward...'
+                : `+${xpEarned} XP awarded to your Career Catalyst Profile!`}
+          </p>
         </div>
       )}
 

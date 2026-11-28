@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { DSA_PROBLEMS } from '@/lib/dsaProblemSet';
-import { recordDSASubmission, addXP, getDSAProgress } from '@/lib/db';
+import { recordDSASubmission, awardArenaXP, getDSAProgress } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function CodeSandbox({ onBack }) {
@@ -91,8 +91,14 @@ export default function CodeSandbox({ onBack }) {
 
           if (allPassed && !solvedMap[activeProblem.id]) {
             setSolvedMap(prev => ({ ...prev, [activeProblem.id]: true }));
-            const u = await addXP(user.email, activeProblem.difficulty === 'Hard' ? 150 : activeProblem.difficulty === 'Medium' ? 100 : 60);
-            if (u) updateUser(u);
+            const reward = await awardArenaXP(user.email, {
+              gameId: 'dsa',
+              gameName: 'DSA Code Studio',
+              amount: activeProblem.difficulty === 'Hard' ? 150 : activeProblem.difficulty === 'Medium' ? 100 : 60,
+              score: testOutputs.filter(test => test.passed).length,
+              completed: true
+            });
+            if (reward.user) updateUser(reward.user);
           }
         }
       } catch (compileErr) {

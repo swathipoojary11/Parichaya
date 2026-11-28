@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function CircuitGraph({ onBack }) {
@@ -9,6 +9,7 @@ export default function CircuitGraph({ onBack }) {
   const [switchB, setSwitchB] = useState(true);
   const [switchC, setSwitchC] = useState(false);
   const [isSolved, setIsSolved] = useState(false);
+  const [xpEarned, setXpEarned] = useState(null);
 
   // Logic Gate Evaluation
   const gateAndOutput = switchA && switchB; // AND Gate
@@ -35,7 +36,16 @@ export default function CircuitGraph({ onBack }) {
     if (coreOut === 1 && !isSolved) {
       setIsSolved(true);
       if (user?.email) {
-        addXP(user.email, 150).then(u => { if (u) updateUser(u); });
+        awardArenaXP(user.email, {
+          gameId: 'circuit',
+          gameName: 'Logic Gate & Circuit',
+          amount: 150,
+          score: 1,
+          completed: true
+        }).then(({ user: updatedUser, awardedXP }) => {
+          if (updatedUser) updateUser(updatedUser);
+          setXpEarned(awardedXP);
+        });
       }
     }
   };
@@ -149,9 +159,15 @@ export default function CircuitGraph({ onBack }) {
       {finalCoreOutput === 1 && (
         <div className="w-full mt-6 p-5 bg-emerald-500/20 border-2 border-emerald-500/50 rounded-2xl text-center space-y-1 animate-pulse">
           <h3 className="text-xl font-black font-['Outfit'] uppercase text-emerald-300">
-            ⚡ CORE NODE POWERED HIGH!
+            {isSolved ? '⚡ Challenge complete!' : '⚡ Core node powered high'}
           </h3>
-          <p className="text-xs text-zinc-300 font-bold">XOR Logic Gate Output = 1 • +150 XP Earned!</p>
+          <p className="text-xs text-zinc-300 font-bold">
+            {isSolved
+              ? !user?.email
+                ? 'Sign in to save XP.'
+                : xpEarned == null ? 'Saving your reward...' : `XOR Logic Gate Output = 1 • +${xpEarned} XP earned`
+              : 'Toggle a switch to complete the circuit and claim XP.'}
+          </p>
         </div>
       )}
 

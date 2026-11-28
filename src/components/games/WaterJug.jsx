@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function WaterJug({ onBack }) {
@@ -9,6 +9,7 @@ export default function WaterJug({ onBack }) {
   const [jugB, setJugB] = useState(0); // Max 3L
   const [moves, setMoves] = useState(0);
   const [solved, setSolved] = useState(false);
+  const [xpEarned, setXpEarned] = useState(null);
   const [history, setHistory] = useState(['Started puzzle: Jug A (0/4L), Jug B (0/3L)']);
 
   const MAX_A = 4;
@@ -19,7 +20,16 @@ export default function WaterJug({ onBack }) {
     if ((newA === TARGET || newB === TARGET) && !solved) {
       setSolved(true);
       if (user?.email) {
-        addXP(user.email, 150).then(u => { if (u) updateUser(u); });
+        awardArenaXP(user.email, {
+          gameId: 'waterjug',
+          gameName: '4L & 3L Water Jug',
+          amount: 150,
+          score: moves + 1,
+          completed: true
+        }).then(({ user: updatedUser, awardedXP }) => {
+          if (updatedUser) updateUser(updatedUser);
+          setXpEarned(awardedXP);
+        });
       }
     }
   };
@@ -54,6 +64,7 @@ export default function WaterJug({ onBack }) {
     setJugB(0);
     setMoves(0);
     setSolved(false);
+    setXpEarned(null);
     setHistory(['Game reset']);
   };
 
@@ -88,7 +99,13 @@ export default function WaterJug({ onBack }) {
             <span className="text-3xl">🎉</span>
             <div>
               <div className="font-bold text-base">Brilliant Logic! You solved it in {moves} moves!</div>
-              <div className="text-xs text-emerald-400">Awarded +150 XP for spatial analytical reasoning</div>
+              <div className="text-xs text-emerald-400">
+                {!user?.email
+                  ? 'Sign in to save XP.'
+                  : xpEarned === null
+                    ? 'Saving reward...'
+                    : `Awarded +${xpEarned} XP for spatial analytical reasoning`}
+              </div>
             </div>
           </div>
           <button

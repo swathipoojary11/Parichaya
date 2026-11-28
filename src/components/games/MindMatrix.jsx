@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 const ANALYTICAL_PUZZLES = [
@@ -63,6 +63,7 @@ export default function MindMatrix({ onBack }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [score, setScore] = useState(0);
+  const [xpEarned, setXpEarned] = useState(0);
   const [streak, setStreak] = useState(0);
   const [timeLeft, setTimeLeft] = useState(25);
   const [isCompleted, setIsCompleted] = useState(false);
@@ -95,18 +96,35 @@ export default function MindMatrix({ onBack }) {
     if (isCorrect) {
       const newStreak = streak + 1;
       const pts = 50 + newStreak * 10;
+      const newScore = score + pts;
       setStreak(newStreak);
-      setScore(s => s + pts);
-      setFeedback({ type: 'success', msg: `🧠 Brilliant Deduction! +${pts} XP (${newStreak}x Combo) • ${currentPuzzle.options[idx].explanation}` });
+      setScore(newScore);
+      setFeedback({ type: 'success', msg: `🧠 Brilliant Deduction! +${pts} points (${newStreak}x Combo) • ${currentPuzzle.options[idx].explanation}` });
 
       if (user?.email) {
-        const u = await addXP(user.email, pts);
-        if (u) updateUser(u);
+        const reward = await awardArenaXP(user.email, {
+          gameId: 'mindmatrix',
+          gameName: 'Mind Matrix & Visual Logic',
+          amount: pts,
+          score: newScore,
+          completed: currentIdx === ANALYTICAL_PUZZLES.length - 1
+        });
+        if (reward.user) updateUser(reward.user);
+        setXpEarned(total => total + reward.awardedXP);
       }
     } else {
       setStreak(0);
       const explanation = idx >= 0 ? currentPuzzle.options.find(o => o.isCorrect)?.explanation : 'Time expired!';
       setFeedback({ type: 'error', msg: `❌ Incorrect logic. ${explanation}` });
+      if (currentIdx === ANALYTICAL_PUZZLES.length - 1 && user?.email) {
+        await awardArenaXP(user.email, {
+          gameId: 'mindmatrix',
+          gameName: 'Mind Matrix & Visual Logic',
+          amount: 0,
+          score,
+          completed: true
+        });
+      }
     }
 
     setTimeout(() => {
@@ -285,10 +303,12 @@ export default function MindMatrix({ onBack }) {
           <span className="text-6xl animate-bounce">⚡</span>
           <h3 className="text-3xl font-black font-['Outfit'] uppercase text-zinc-100">Mind Matrix Complete!</h3>
           <p className="text-sm text-zinc-400 max-w-md mx-auto">
-            Analytical Score: <strong className="text-emerald-400 text-lg">{score} XP Earned</strong>
+            Analytical Score: <strong className="text-emerald-400 text-lg">{score}</strong>
+            <br />
+            Arena XP Earned: <strong className="text-emerald-400 text-lg">{xpEarned}</strong>
           </p>
           <button
-            onClick={() => { setCurrentIdx(0); setSelectedOpt(null); setScore(0); setStreak(0); setIsCompleted(false); setTimeLeft(25); }}
+            onClick={() => { setCurrentIdx(0); setSelectedOpt(null); setScore(0); setXpEarned(0); setStreak(0); setIsCompleted(false); setTimeLeft(25); }}
             className="px-8 py-3 bg-[#2EC4B6] hover:bg-teal-500 text-white font-black uppercase rounded-xl text-sm shadow-[4px_4px_0px_#111]"
           >
             Play Mind Matrix Again

@@ -2,9 +2,10 @@
 import { openDB } from 'idb';
 
 const DB_NAME = 'AuraDB';
-const DB_VERSION = 8;
+const DB_VERSION = 10;
 
 let dbPromise = null;
+const arenaSessionCompletions = new Map();
 
 function getDB() {
   if (typeof window === 'undefined') {
@@ -13,6 +14,15 @@ function getDB() {
   if (!dbPromise) {
     dbPromise = openDB(DB_NAME, DB_VERSION, {
       upgrade(db, oldVersion, newVersion, transaction) {
+        // Clean up missions store if keyPath was misconfigured in older versions
+        if (oldVersion < 9 && db.objectStoreNames.contains('missions')) {
+          try {
+            db.deleteObjectStore('missions');
+          } catch (e) {
+            console.warn('Failed to reset missions store:', e);
+          }
+        }
+
         // Helper to ensure by-email index exists on a store
         const ensureEmailIndex = (store) => {
           if (!store.indexNames.contains('by-email')) {
@@ -101,6 +111,39 @@ function getDB() {
           jaStore.createIndex('by-status', 'status');
         } else {
           ensureEmailIndex(transaction.objectStore('jobApplications'));
+        }
+
+        // Scans store (ATS scan history with versioning)
+        if (!db.objectStoreNames.contains('scans')) {
+          const scanStore = db.createObjectStore('scans', { keyPath: 'id', autoIncrement: true });
+          scanStore.createIndex('by-email', 'email');
+        } else {
+          ensureEmailIndex(transaction.objectStore('scans'));
+        }
+
+        // Streaks store (daily activity flags)
+        if (!db.objectStoreNames.contains('streaks')) {
+          const streakStore = db.createObjectStore('streaks', { keyPath: 'date' });
+          streakStore.createIndex('by-email', 'email');
+        }
+
+        // Skills store (arena personal bests, daily challenge, XP)
+        if (!db.objectStoreNames.contains('skills')) {
+          const skillsStore = db.createObjectStore('skills', { keyPath: 'email' });
+        }
+
+        // Settings store (lastRole, lastInterviewType, lastScanScore, lastScanDate, activity log)
+        if (!db.objectStoreNames.contains('settings')) {
+          const settingsStore = db.createObjectStore('settings', { keyPath: 'email' });
+        }
+
+        // Activity log store (for weekly timeline + feed)
+        if (!db.objectStoreNames.contains('activityLog')) {
+          const actStore = db.createObjectStore('activityLog', { keyPath: 'id', autoIncrement: true });
+          actStore.createIndex('by-email', 'email');
+          actStore.createIndex('by-date', 'date');
+        } else {
+          ensureEmailIndex(transaction.objectStore('activityLog'));
         }
       },
     });
@@ -252,20 +295,26 @@ export async function getEvidenceGraph(email) {
 // ============== Learning Missions Engine ==============
 export async function createMission(email, mission) {
   const db = await getDB();
+  if (!db) return null;
+  const id = mission.id || `mission_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const entry = {
-    id: mission.id || `mission_${Date.now()}`,
-    email,
-    title: mission.title,
-    category: mission.category, // 'DSA', 'Technical Challenge', 'Soft Skills', 'Resume Optimization'
-    skillGap: mission.skillGap,
+    id,
+    email: email || '',
+    title: mission.title || '',
+    category: mission.category || 'General', // 'DSA', 'Technical Challenge', 'Soft Skills', 'Resume Optimization'
+    skillGap: mission.skillGap || '',
     difficulty: mission.difficulty || 'Intermediate',
     xpBounty: mission.xpBounty || 120,
     status: 'ACTIVE', // 'ACTIVE', 'COMPLETED', 'SKIPPED'
-    taskDescription: mission.taskDescription,
+    taskDescription: mission.taskDescription || '',
     targetUrl: mission.targetUrl || '/arena',
     createdAt: Date.now()
   };
-  await db.put('missions', entry);
+  try {
+    await db.put('missions', entry);
+  } catch (err) {
+    console.warn('createMission error:', err.message);
+  }
   return entry;
 }
 
@@ -384,7 +433,8 @@ export async function inspectDB() {
   const stores = [
     'users', 'profiles', 'resumes', 'atsResults', 'interviews',
     'gameProgress', 'evidenceGraph', 'missions', 'dsaProgress',
-    'softSkillProgress', 'roleProfiles', 'jobDescriptions', 'jobApplications'
+    'softSkillProgress', 'roleProfiles', 'jobDescriptions', 'jobApplications',
+    'scans', 'streaks', 'skills', 'settings', 'activityLog'
   ];
   const result = {};
   for (const store of stores) {
@@ -393,4 +443,164 @@ export async function inspectDB() {
     }
   }
   return result;
+}
+
+// ============== Scans (versioned ATS results) ==============
+export async function saveScan(email, scan) {
+  const db = await getDB();
+  const existing = await safeGetByEmail('scans', email);
+  const version = (existing.length ? Math.max(...existing.map(s => s.version || 0)) : 0) + 1;
+  const entry = { email, version, timestamp: Date.now(), ...scan };
+  const id = await db.add('scans', entry);
+  return { id, version, ...entry };
+}
+export async function getScans(email) { return safeGetByEmail('scans', email); }
+export async function getLatestScan(email) {
+  const all = await getScans(email);
+  if (!all.length) return null;
+  return all.sort((a,b) => (b.timestamp||0)-(a.timestamp||0))[0];
+}
+export async function getPreviousScan(email, beforeTimestamp) {
+  const all = (await getScans(email)).filter(s => !beforeTimestamp || (s.timestamp||0) < beforeTimestamp);
+  if (!all.length) return null;
+  return all.sort((a,b) => (b.timestamp||0)-(a.timestamp||0))[0];
+}
+
+// ============== Streaks ==============
+export async function setStreakDay(email, date, gamesCompleted = 0) {
+  const skills = await getSkills(email);
+  const streakDays = skills.streakDays || {};
+  const previous = streakDays[date];
+  await saveSkills(email, {
+    streakDays: {
+      ...streakDays,
+      [date]: {
+        email,
+        date,
+        active: true,
+        gamesCompleted: (previous?.gamesCompleted || 0) + gamesCompleted
+      }
+    }
+  });
+}
+export async function getStreaks(email) {
+  const db = await getDB();
+  const [legacyRows, skills] = await Promise.all([
+    db.getAll('streaks'),
+    getSkills(email)
+  ]);
+  const legacy = legacyRows.filter(s => s.email === email);
+  const current = Object.values(skills.streakDays || {});
+  return [...legacy, ...current];
+}
+export function computeStreak(streakRows) {
+  const dates = new Set(streakRows.filter(s=>s.active).map(s=>s.date));
+  let n = 0;
+  const d = new Date();
+  while (true) {
+    const key = d.toISOString().slice(0,10);
+    if (dates.has(key)) { n++; d.setDate(d.getDate()-1); } else break;
+  }
+  return n;
+}
+
+// ============== Skills (arena) ==============
+export async function getSkills(email) {
+  const db = await getDB();
+  const rec = await db.get('skills', email);
+  return rec || { email, personalBests: {}, dailyChallenge: null, totalXP: 0, arenaXP: 0, streakDays: {} };
+}
+export async function saveSkills(email, data) {
+  const db = await getDB();
+  const existing = await getSkills(email);
+  await db.put('skills', { ...existing, ...data, email });
+}
+
+export async function awardArenaXP(email, { gameId, gameName, amount, score, completed = false }) {
+  if (!email || !gameId || !gameName || !Number.isFinite(amount) || amount < 0) {
+    throw new Error('A valid email, game, and non-negative XP amount are required.');
+  }
+
+  const [settings, skills] = await Promise.all([getSettings(email), getSkills(email)]);
+  const difficultyMultipliers = { warmup: 1, standard: 2, expert: 3 };
+  const difficultyMultiplier = difficultyMultipliers[settings.arenaDifficulty] || 1;
+  const today = new Date().toISOString().slice(0, 10);
+  const challenge = skills.dailyChallenge;
+  const isDailyChallenge = challenge?.date === today && challenge.gameId === gameId && !challenge.completed;
+  let comboMultiplier = 1;
+
+  if (completed) {
+    const completionCount = (arenaSessionCompletions.get(email) || 0) + 1;
+    arenaSessionCompletions.set(email, completionCount);
+    if (completionCount >= 3) comboMultiplier = 1.5;
+  }
+
+  const awardedXP = Math.round(amount * difficultyMultiplier * (isDailyChallenge ? 2 : 1) * comboMultiplier);
+  const updatedUser = awardedXP > 0 ? await addXP(email, awardedXP) : null;
+  const personalBests = { ...(skills.personalBests || {}) };
+  if (Number.isFinite(score)) {
+    const previousBest = personalBests[gameId];
+    personalBests[gameId] = ['hanoi', 'waterjug'].includes(gameId)
+      ? (previousBest > 0 ? Math.min(previousBest, score) : score)
+      : Math.max(previousBest || 0, score);
+  }
+
+  const nextChallenge = isDailyChallenge && completed
+    ? { ...challenge, completed: true, completedAt: Date.now() }
+    : challenge;
+  await saveSkills(email, {
+    arenaXP: (skills.arenaXP || 0) + awardedXP,
+    totalXP: (skills.totalXP || 0) + awardedXP,
+    personalBests,
+    dailyChallenge: nextChallenge
+  });
+
+  if (completed) await setStreakDay(email, today, 1);
+  await logActivity(email, {
+    type: 'game',
+    gameId,
+    gameName,
+    title: completed ? `${gameName} completed` : `${gameName} practice`,
+    xp: awardedXP,
+    score: Number.isFinite(score) ? score : undefined
+  });
+
+  return { user: updatedUser, awardedXP, isDailyChallenge, comboMultiplier };
+}
+
+// ============== Settings ==============
+export async function getSettings(email) {
+  const db = await getDB();
+  const rec = await db.get('settings', email);
+  return rec || { email };
+}
+export async function saveSettings(email, data) {
+  const db = await getDB();
+  const existing = await getSettings(email);
+  await db.put('settings', { ...existing, ...data, email });
+}
+
+// ============== Activity log ==============
+export async function logActivity(email, entry) {
+  const db = await getDB();
+  const row = { email, date: new Date().toISOString().slice(0,10), timestamp: Date.now(), ...entry };
+  await db.add('activityLog', row);
+  return row;
+}
+export async function getActivityLog(email, days = 7) {
+  const db = await getDB();
+  const all = await db.getAll('activityLog');
+  const cutoff = Date.now() - days*86400000;
+  return all.filter(a => a.email === email && (a.timestamp||0) >= cutoff).sort((a,b)=>(a.timestamp||0)-(b.timestamp||0));
+}
+export async function getWeeklyActivity(email) {
+  const log = await getActivityLog(email, 7);
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const key = d.toISOString().slice(0,10);
+    const dayEntries = log.filter(a => a.date === key);
+    days.push({ date: key, count: dayEntries.length, entries: dayEntries });
+  }
+  return days;
 }

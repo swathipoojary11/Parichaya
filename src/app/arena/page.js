@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import AppShell from '@/components/AppShell';
 import XYZBuilder from '@/components/games/XYZBuilder';
 import SentenceUpgrade from '@/components/games/SentenceUpgrade';
@@ -11,6 +11,7 @@ import HanoiTower from '@/components/games/HanoiTower';
 import CircuitGraph from '@/components/games/CircuitGraph';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { computeStreak, getSkills, getSettings, getStreaks, saveSettings, saveSkills } from '@/lib/db';
 
 const GAMES = [
   {
@@ -107,30 +108,72 @@ function ArenaContent() {
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const userEmail = user?.email;
   
-  const [activeGame, setActiveGame] = useState(null);
-  const [returnTo, setReturnTo] = useState(null);
+  const [activeGame, setActiveGame] = useState(() => searchParams.get('game'));
+  const [returnTo] = useState(() => searchParams.get('returnTo'));
   const [activeCategory, setActiveCategory] = useState('ALL');
+  const [arenaSkills, setArenaSkills] = useState(null);
+  const [arenaStreak, setArenaStreak] = useState(0);
+  const [difficulty, setDifficulty] = useState('warmup');
+  const [progressError, setProgressError] = useState('');
+
+  const refreshArenaProgress = useCallback(async () => {
+    if (!userEmail) return;
+
+    try {
+      const [skills, settings, streakRows] = await Promise.all([
+        getSkills(userEmail),
+        getSettings(userEmail),
+        getStreaks(userEmail)
+      ]);
+      const today = new Date().toISOString().slice(0, 10);
+      const dayNumber = Math.floor(Date.now() / 86400000);
+      const dailyGame = GAMES[dayNumber % GAMES.length];
+      let nextSkills = skills;
+
+      if (skills.dailyChallenge?.date !== today) {
+        const dailyChallenge = { date: today, gameId: dailyGame.id, completed: false };
+        await saveSkills(userEmail, { dailyChallenge });
+        nextSkills = { ...skills, dailyChallenge };
+      }
+
+      setArenaSkills(nextSkills);
+      setArenaStreak(computeStreak(streakRows));
+      setDifficulty(settings.arenaDifficulty || 'warmup');
+      setProgressError('');
+    } catch (error) {
+      console.error('Could not load arena progress:', error);
+      setProgressError('Arena progress could not be loaded. Your saved rewards remain unchanged.');
+    }
+  }, [userEmail]);
 
   useEffect(() => {
-    const game = searchParams.get('game');
-    const returnUrl = searchParams.get('returnTo');
-    if (game) {
-      setActiveGame(game);
-    }
-    if (returnUrl) {
-      setReturnTo(returnUrl);
-    }
-  }, [searchParams]);
+    Promise.resolve().then(refreshArenaProgress);
+  }, [refreshArenaProgress]);
 
   const handleBack = () => {
     if (returnTo) {
       router.push(returnTo);
     } else {
       setActiveGame(null);
+      refreshArenaProgress();
     }
   };
 
+  const handleDifficultyChange = async (value) => {
+    if (!userEmail) return;
+    try {
+      await saveSettings(userEmail, { arenaDifficulty: value });
+      setDifficulty(value);
+      setProgressError('');
+    } catch (error) {
+      console.error('Could not save arena difficulty:', error);
+      setProgressError('Difficulty could not be saved. Your previous setting is still active.');
+    }
+  };
+
+  const dailyGame = GAMES.find(game => game.id === arenaSkills?.dailyChallenge?.gameId);
   const filteredGames = activeCategory === 'ALL'
     ? GAMES
     : GAMES.filter(g => g.category.toUpperCase().includes(activeCategory.toUpperCase()));
@@ -148,15 +191,45 @@ function ArenaContent() {
           <span className="text-[#FF7A18]">Gamified Skill Arena</span>
         </div>
 
+        <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="p-4 rounded-2xl border-[3px] border-black bg-white shadow-[4px_4px_0px_#111]">
+            <div className="text-[10px] font-black uppercase tracking-wider text-gray-500">Practice streak</div>
+            <div className="mt-1 text-xl font-black text-[#173b32]">🔥 {arenaStreak} {arenaStreak === 1 ? 'day' : 'days'}</div>
+            <p className="text-[10px] font-semibold text-gray-600 mt-1">Complete an arena challenge today to keep it going.</p>
+          </div>
+          <div className="p-4 rounded-2xl border-[3px] border-black bg-[#E6F9F6] shadow-[4px_4px_0px_#111]">
+            <div className="text-[10px] font-black uppercase tracking-wider text-[#14897f]">Daily challenge</div>
+            <div className="mt-1 text-sm font-black text-[#173b32]">{dailyGame?.title || 'Loading challenge…'}</div>
+            <p className="text-[10px] font-bold text-[#14897f] mt-1">
+              {arenaSkills?.dailyChallenge?.completed ? 'Completed today' : '2× XP on your first successful completion'}
+            </p>
+          </div>
+          <div className="p-4 rounded-2xl border-[3px] border-black bg-[#FFF3EB] shadow-[4px_4px_0px_#111]">
+            <label htmlFor="arena-difficulty" className="text-[10px] font-black uppercase tracking-wider text-gray-600">Challenge difficulty</label>
+            <select
+              id="arena-difficulty"
+              value={difficulty}
+              onChange={(event) => handleDifficultyChange(event.target.value)}
+              className="mt-1 w-full rounded-lg border-2 border-black bg-white px-2 py-1.5 text-xs font-black text-[#173b32]"
+            >
+              <option value="warmup">Warm-up · 1× XP</option>
+              <option value="standard">Standard · 2× XP</option>
+              <option value="expert">Expert · 3× XP</option>
+            </select>
+            <p className="text-[10px] font-semibold text-gray-600 mt-1">Three successful rounds in one session unlock +50% combo XP.</p>
+          </div>
+        </div>
+        {progressError && <p role="status" className="mb-4 text-xs font-bold text-red-700">{progressError}</p>}
+
         {/* Active Game Views */}
         {activeGame === 'softskills' && <SoftSkillsAssessment onBack={handleBack} />}
         {activeGame === 'mindmatrix' && <MindMatrix onBack={handleBack} />}
         {activeGame === 'hanoi' && <HanoiTower onBack={handleBack} />}
         {activeGame === 'circuit' && <CircuitGraph onBack={handleBack} />}
         {activeGame === 'waterjug' && <WaterJug onBack={handleBack} />}
-        {activeGame === 'xyz' && <XYZBuilder onBack={() => setActiveGame(null)} />}
-        {activeGame === 'dsa' && <CodeSandbox onBack={() => setActiveGame(null)} />}
-        {activeGame === 'upgrade' && <SentenceUpgrade onBack={() => setActiveGame(null)} />}
+        {activeGame === 'xyz' && <XYZBuilder onBack={handleBack} />}
+        {activeGame === 'dsa' && <CodeSandbox onBack={handleBack} />}
+        {activeGame === 'upgrade' && <SentenceUpgrade onBack={handleBack} />}
 
         {/* Arcade Selection Hub */}
         {!activeGame && (
@@ -182,7 +255,7 @@ function ArenaContent() {
                 </div>
                 <div>
                   <div className="text-[10px] font-black uppercase text-gray-500 tracking-wider">Arcade Rank</div>
-                  <div className="text-base font-black text-black">{user?.xp || 0} Total XP</div>
+                  <div className="text-base font-black text-black">{arenaSkills?.arenaXP || 0} Arena XP</div>
                 </div>
               </div>
             </div>
@@ -229,6 +302,10 @@ function ArenaContent() {
                     <h3 className="text-xl font-black font-['Outfit'] uppercase mb-2 text-black">
                       {game.title}
                     </h3>
+                    <p className="text-[10px] font-black uppercase tracking-wide text-[#14897f] mb-2">
+                      Personal best: {arenaSkills?.personalBests?.[game.id] || 0}
+                      {dailyGame?.id === game.id && <span className="ml-2 text-[#c94c18]">· DAILY 2×</span>}
+                    </p>
                     <p className="text-xs font-bold text-gray-800 leading-relaxed mb-6">
                       {game.desc}
                     </p>

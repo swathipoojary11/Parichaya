@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { addXP } from '@/lib/db';
+import { awardArenaXP } from '@/lib/db';
 import { useAuth } from '@/contexts/AuthContext';
 
 const CHALLENGES = [
@@ -106,8 +106,14 @@ export default function XYZBuilder({ onBack }) {
       setFeedback({ type: 'success', msg: `✨ Masterful structure! Streak ${newStreak}x • Accomplished [X], as measured by [Y], by doing [Z].` });
       
       if (user?.email) {
-        const u = await addXP(user.email, 60);
-        if (u) updateUser(u);
+        const reward = await awardArenaXP(user.email, {
+          gameId: 'xyz',
+          gameName: 'Google X-Y-Z Builder',
+          amount: 60,
+          score: newStreak,
+          completed: true
+        });
+        if (reward.user) updateUser(reward.user);
       }
 
       setTimeout(() => {

@@ -1,6 +1,6 @@
 'use client';
 import { useAuth } from '@/contexts/AuthContext';
-import LoginPage from '@/components/LoginPage';
+import LandingPage from '@/components/LandingPage';
 import DashboardPage from '@/components/DashboardPage';
 
 export default function Home() {
@@ -30,5 +30,5 @@ export default function Home() {
     return <DashboardPage />;
   }
 
-  return <LoginPage />;
+  return <LandingPage />;
 }

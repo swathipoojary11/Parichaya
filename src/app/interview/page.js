@@ -5,6 +5,7 @@ import CatCoach from '@/components/CatCoach';
 import { motion, AnimatePresence } from 'framer-motion';
 import { analyzeATSMode1, chatMockInterviewMode2, evaluateInterview } from '@/lib/ollamaService';
 import { useAuth } from '@/contexts/AuthContext';
+import { getSettings, logActivity, saveInterview, saveSettings } from '@/lib/db';
 
 const detectFillerWords = (text) => {
   if (!text) return { total: 0, breakdown: {} };
@@ -56,6 +57,7 @@ export default function MockInterviewPage() {
   const [isEvaluating, setIsEvaluating] = useState(false);
 
   const recognitionRef = useRef(null);
+  const interviewStartedAtRef = useRef(null);
 
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const fileInputRef = useRef(null);
@@ -73,6 +75,17 @@ export default function MockInterviewPage() {
   const [cameraEvents, setCameraEvents] = useState([]);
   
   const [toastMessage, setToastMessage] = useState(null);
+
+  useEffect(() => {
+    if (!user?.email) return undefined;
+    let active = true;
+    getSettings(user.email)
+      .then(settings => {
+        if (active && settings.lastInterviewRole) setRole(settings.lastInterviewRole);
+      })
+      .catch(error => console.error('Could not load interview role memory:', error));
+    return () => { active = false; };
+  }, [user?.email]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -364,6 +377,11 @@ export default function MockInterviewPage() {
   const startInterview = () => {
     setAppState('interview');
     setCatState('encouraging');
+    interviewStartedAtRef.current = Date.now();
+    if (user?.email) {
+      saveSettings(user.email, { lastInterviewRole: role })
+        .catch(error => console.error('Could not remember interview role:', error));
+    }
     
     const skillGapsStr = atsData?.skillGaps?.join(', ') || 'technical depth';
     
@@ -459,7 +477,7 @@ Rules:
 
     try {
       const evalRes = await evaluateInterview(transcriptText, role, fillerStats, { warningCount: cameraWarningCount, events: cameraEvents });
-      setEvaluationData({
+      const report = {
         technicalScore: evalRes?.technicalScore || 82,
         starScore: evalRes?.starScore || 78,
         clarityScore: evalRes?.clarityScore || 88,
@@ -474,8 +492,26 @@ Rules:
         strengths: evalRes?.strengths || ['Clear voice articulation & technical clarity', 'Good responsiveness to interviewer follow-ups'],
         improvements: evalRes?.improvements || ['Quantify measurable business impact in answers', 'Use strict STAR (Situation-Task-Action-Result) framework'],
         roadmapPointers: evalRes?.roadmapPointers || ['Practice live system architecture drills', 'Refine STAR behavioral responses'],
-        videoReview: evalRes?.videoReview || { cameraWarningsIssued: cameraWarningCount, presentationFeedback: 'Excellent camera presentation throughout the interview.' }
-      });
+        videoReview: evalRes?.videoReview || { cameraWarningsIssued: cameraWarningCount, presentationFeedback: 'Excellent camera presentation throughout the interview.' },
+        durationSeconds: Math.max(0, Math.round((Date.now() - (interviewStartedAtRef.current || Date.now())) / 1000)),
+        responseCount: userMessages.length
+      };
+      setEvaluationData(report);
+
+      if (user?.email) {
+        try {
+          await saveInterview(user.email, { role, ...report });
+          await logActivity(user.email, {
+            type: 'interview',
+            title: `Mock interview completed for ${role}`,
+            score: report.overallScore,
+            xp: 0
+          });
+        } catch (dbErr) {
+          console.warn('Could not store interview report:', dbErr);
+        }
+      }
+
       setAppState('evaluation');
       setCatState('encouraging');
     } catch (err) {
@@ -489,7 +525,7 @@ Rules:
 
   return (
     <AppShell>
-      <div className={`flex flex-col p-4 md:p-8 font-['Inter'] bg-gradient-to-br from-[#FAF7F2] via-[#FFF8F0] to-[#FFF4E6] text-slate-900 relative ${appState === 'interview' ? 'h-[calc(100vh-64px)] overflow-hidden' : 'min-h-[calc(100vh-64px)] overflow-y-auto'}`}>
+      <div className={`retro-page retro-studio flex flex-col p-4 md:p-8 font-['Inter'] text-slate-900 relative ${appState === 'interview' ? 'h-[calc(100vh-64px)] overflow-hidden' : 'min-h-[calc(100vh-64px)] overflow-y-auto'}`}>
         
         {/* Toast Notification Layer */}
         <AnimatePresence>
@@ -511,16 +547,19 @@ Rules:
         <canvas ref={canvasRef} className="hidden" />
 
         {/* Header with High-Contrast Deep Slate Heading */}
-        <div className="mb-6 border-b border-slate-200/80 pb-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-[#F95721] text-xs font-bold mb-3">
-            <span>LABORATORY</span>
+        <div className="mb-6 border-b-[3px] border-[#111] pb-5 flex items-start gap-4">
+          <span className="retro-sticker shrink-0" aria-hidden="true">🎙️</span>
+          <div>
+            <div className="retro-chip retro-chip--orange mb-3">
+              <span>Interview laboratory</span>
+            </div>
+            <h1 className="retro-title uppercase text-[34px] md:text-[50px] pb-1">
+              Conversational <span className="retro-highlight retro-highlight--teal">Mock Interview</span>
+            </h1>
+            <p className="retro-lede text-sm md:text-base mt-2 max-w-xl">
+              Phase 1: ATS Resume Analysis • Phase 2: Speech-to-Speech AI Interview &amp; Evaluation
+            </p>
           </div>
-          <h1 className="text-3xl md:text-5xl font-extrabold font-['Outfit'] tracking-tight text-slate-900 leading-tight">
-            Conversational Mock Interview
-          </h1>
-          <p className="text-sm md:text-base font-semibold mt-1 max-w-xl text-slate-600">
-            Phase 1: ATS Resume Analysis • Phase 2: Speech-to-Speech AI Interview & Evaluation
-          </p>
         </div>
 
         <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 max-w-7xl mx-auto w-full ${appState === 'interview' ? 'flex-1 min-h-0' : ''}`}>
@@ -529,12 +568,12 @@ Rules:
           <div className={`col-span-1 lg:col-span-4 flex flex-col gap-6 ${appState === 'interview' ? 'overflow-y-auto custom-scrollbar' : ''}`}>
             
             {/* Coach Box */}
-            <div className="card bg-white flex flex-col items-center p-6 gap-4 text-center border border-slate-200/80 rounded-3xl shadow-xl shadow-slate-200/50">
-              <div className="bg-gradient-to-br from-[#F95721] to-[#FF7A00] p-3 rounded-full shadow-md shadow-orange-500/30">
+            <div className="card flex flex-col items-center p-6 gap-4 text-center">
+              <div className="bg-[var(--retro-orange)] p-3 rounded-full border-[3px] border-[var(--retro-ink)] retro-pop">
                 <CatCoach state={catState} size={90} />
               </div>
               <div>
-                <span className="inline-block px-3 py-1 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold mb-2">
+                <span className="retro-tag retro-tag--orange mb-2">
                   AI HIRING MANAGER
                 </span>
                 <h3 className="font-extrabold text-2xl uppercase font-['Outfit'] text-slate-900">AURA-Bot</h3>
@@ -543,15 +582,15 @@ Rules:
 
             {/* Stage: SETUP */}
             {appState === 'setup' && (
-              <div className="card p-6 border border-slate-200/80 bg-white rounded-3xl shadow-xl shadow-slate-200/50 space-y-4">
-                <h3 className="font-extrabold text-lg border-b border-slate-100 pb-2 text-slate-900 font-['Outfit']">Phase 1: Candidate Intake</h3>
+              <div className="card p-6 space-y-4">
+                <h3 className="retro-slab-title text-lg">Phase 1: Candidate Intake</h3>
                 
                 {interviewMode === 'unselected' && (
                   <div className="flex flex-col gap-4 py-4">
-                    <button onClick={() => setInterviewMode('resume')} className="p-4 border-2 border-[#F95721] rounded-2xl text-[#F95721] font-bold hover:bg-[#F95721] hover:text-white transition-all shadow-sm">
+                    <button onClick={() => setInterviewMode('resume')} className="p-4 border-[3px] border-[var(--retro-ink)] retro-pop rounded-xl bg-[var(--retro-orange-soft)] text-[var(--retro-orange-dark)] font-black uppercase text-sm hover:bg-[var(--retro-orange)] hover:text-white transition-all">
                       📄 I have a Resume (Upload)
                     </button>
-                    <button onClick={() => setInterviewMode('no-resume')} className="p-4 border-2 border-slate-300 rounded-2xl text-slate-700 font-bold hover:bg-slate-100 transition-all shadow-sm">
+                    <button onClick={() => setInterviewMode('no-resume')} className="p-4 border-[3px] border-[var(--retro-ink)] retro-pop rounded-xl bg-[var(--retro-teal-soft)] text-[var(--retro-teal-dark)] font-black uppercase text-sm hover:bg-[var(--retro-teal)] hover:text-white transition-all">
                       ✍️ I don't have a resume (Quick Profile)
                     </button>
                   </div>
@@ -590,7 +629,7 @@ Rules:
                           suppressHydrationWarning
                           onClick={() => fileInputRef.current?.click()}
                           disabled={isParsingPdf}
-                          className="text-xs font-bold text-[#F95721] hover:underline flex items-center gap-1 bg-orange-50 px-2 py-1 rounded-md"
+                          className="retro-tag retro-tag--orange cursor-pointer"
                         >
                           <span>{isParsingPdf ? 'Extracting PDF...' : '📄 Upload PDF ↗'}</span>
                         </button>
@@ -598,7 +637,7 @@ Rules:
                       <textarea
                         value={resumeText}
                         onChange={e => setResumeText(e.target.value)}
-                        className="w-full h-36 p-3 rounded-2xl border border-dashed border-orange-200 text-xs font-medium text-slate-900 bg-orange-50/20 focus:bg-white focus:outline-none focus:border-[#F95721] transition-colors resize-y"
+                        className="w-full h-36 p-3 rounded-xl border-2 border-[var(--retro-ink)] text-xs font-medium text-slate-900 bg-[#fffaf0] focus:bg-white transition-colors resize-y"
                         placeholder="Paste plain text resume content here or upload a PDF above..."
                       />
                     </div>
@@ -608,7 +647,7 @@ Rules:
                       suppressHydrationWarning
                       onClick={handleAnalyzeResume} 
                       disabled={!resumeText.trim()}
-                      className="w-full py-4 rounded-full bg-gradient-to-r from-[#F95721] to-[#FF7A00] text-white font-extrabold uppercase text-sm tracking-wider shadow-lg shadow-orange-500/25 hover:shadow-xl hover:shadow-orange-500/40 disabled:opacity-40 transition-all flex items-center justify-center gap-2"
+                      className="retro-button w-full"
                     >
                       🚀 ANALYZE RESUME
                     </button>
@@ -661,7 +700,7 @@ Rules:
                       suppressHydrationWarning
                       onClick={handleAnalyzeResume} 
                       disabled={!role.trim() || !skills.trim()}
-                      className="w-full py-4 rounded-full bg-slate-900 text-white font-extrabold uppercase text-sm tracking-wider shadow-lg hover:bg-slate-800 disabled:opacity-40 transition-all flex items-center justify-center gap-2"
+                      className="retro-button retro-button--green w-full"
                     >
                       🚀 GENERATE PROFILE GAPS
                     </button>
@@ -671,21 +710,21 @@ Rules:
             )}
 
             {appState === 'analyzing' && (
-              <div className="card p-6 border border-amber-200 bg-amber-50 rounded-3xl text-center flex flex-col items-center justify-center h-48 shadow-sm">
+              <div className="card p-6 text-center flex flex-col items-center justify-center h-48">
                 <span className="text-4xl mb-3 animate-spin">⚙️</span>
-                <h3 className="font-extrabold text-xl uppercase text-amber-900 animate-pulse font-['Outfit']">Scanning ATS Gaps...</h3>
+                <h3 className="font-extrabold text-xl uppercase text-[var(--retro-ink)] animate-pulse font-['Outfit']">Scanning ATS Gaps...</h3>
               </div>
             )}
             
             {appState === 'roadmap' && (
-              <div className="card p-6 border border-emerald-200 bg-emerald-50 rounded-3xl flex flex-col justify-center text-center shadow-sm">
-                <h3 className="font-extrabold text-2xl uppercase mb-2 text-emerald-900 font-['Outfit']">Analysis Complete</h3>
-                <p className="font-bold mb-6 text-emerald-700 text-sm">Review your skill gaps on the right, then prepare your devices for the interview.</p>
+              <div className="card p-6 flex flex-col justify-center text-center">
+                <h3 className="font-extrabold text-2xl uppercase mb-2 text-[var(--retro-ink)] font-['Outfit']">Analysis Complete</h3>
+                <p className="font-bold mb-6 text-[#3d6154] text-sm">Review your skill gaps on the right, then prepare your devices for the interview.</p>
                 <button 
                   type="button"
                   suppressHydrationWarning
                   onClick={startDeviceCheck} 
-                  className="py-4 bg-[#18181B] hover:bg-slate-800 text-white font-extrabold uppercase text-sm rounded-full shadow-md transition-all"
+                  className="retro-button w-full"
                 >
                   CONTINUE TO DEVICE CHECK →
                 </button>
@@ -693,18 +732,18 @@ Rules:
             )}
 
             {appState === 'deviceCheck' && (
-              <div className="card p-6 border border-slate-200/80 bg-white rounded-3xl shadow-xl shadow-slate-200/50 space-y-4 text-center">
-                <h3 className="font-extrabold text-lg border-b border-slate-100 pb-2 text-slate-900 font-['Outfit']">System Diagnostics</h3>
+              <div className="card p-6 space-y-4 text-center">
+                <h3 className="retro-slab-title text-lg">System Diagnostics</h3>
                 <p className="text-sm font-semibold text-slate-600">Please grant Camera and Microphone access for the AI Hiring Manager.</p>
                 
                 <div className="flex flex-col gap-3 py-4">
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="flex items-center justify-between p-3 rounded-xl border-2 border-[var(--retro-ink)] bg-white">
                     <span className="font-bold text-slate-700 flex items-center gap-2"><span>📷</span> Camera</span>
                     {cameraStatus === 'pending' && <span className="text-xs font-bold text-amber-500 animate-pulse">Checking...</span>}
                     {cameraStatus === 'granted' && <span className="text-xs font-bold text-emerald-600 bg-emerald-100 px-2 py-1 rounded-md">CONNECTED</span>}
                     {cameraStatus === 'denied' && <span className="text-xs font-bold text-rose-600 bg-rose-100 px-2 py-1 rounded-md">DENIED</span>}
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="flex items-center justify-between p-3 rounded-xl border-2 border-[var(--retro-ink)] bg-white">
                     <span className="font-bold text-slate-700 flex items-center gap-2"><span>🎙️</span> Microphone</span>
                     {micStatus === 'pending' && <span className="text-xs font-bold text-amber-500 animate-pulse">Checking...</span>}
                     {micStatus === 'granted' && <span className="text-xs font-bold text-emerald-600 bg-emerald-100 px-2 py-1 rounded-md">CONNECTED</span>}
@@ -717,7 +756,7 @@ Rules:
                   suppressHydrationWarning
                   onClick={startInterview} 
                   disabled={micStatus !== 'granted' || cameraStatus !== 'granted'}
-                  className="w-full py-4 bg-gradient-to-r from-[#F95721] to-[#FF7A00] hover:shadow-orange-500/40 text-white font-extrabold uppercase text-sm rounded-full shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="retro-button w-full"
                 >
                   START VOICE INTERVIEW
                 </button>
@@ -728,13 +767,13 @@ Rules:
             )}
             
             {appState === 'interview' && (
-              <div className="card p-6 border border-slate-200/80 bg-white rounded-3xl text-center shadow-xl shadow-slate-200/50 space-y-4">
-                <h3 className="font-extrabold text-base border-b border-slate-100 pb-2 uppercase text-slate-900 flex items-center justify-center gap-2 font-['Outfit']">
+              <div className="card p-6 text-center space-y-4">
+                <h3 className="retro-slab-title text-base flex items-center justify-center gap-2">
                   <span>🎙️</span> Voice Controls
                 </h3>
                 
                 {/* User Camera View */}
-                <div className="w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden relative shadow-inner mb-4 border border-slate-200">
+                <div className="w-full aspect-video bg-slate-900 rounded-xl overflow-hidden relative mb-4 border-[3px] border-[var(--retro-ink)]">
                   <video 
                     ref={videoRef}
                     autoPlay 
@@ -761,10 +800,10 @@ Rules:
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={handleToggleRecord}
-                  className={`w-full py-5 rounded-full font-extrabold text-base uppercase transition-all shadow-md ${
+                  className={`w-full py-5 rounded-full border-[3px] border-[var(--retro-ink)] retro-pop font-black text-base uppercase transition-all ${
                     isRecording 
                       ? 'bg-rose-600 text-white shadow-rose-500/50 animate-pulse' 
-                      : 'bg-gradient-to-r from-[#F95721] to-[#FF7A00] text-white shadow-orange-500/30'
+                      : 'bg-[var(--retro-orange)] text-white'
                   }`}
                 >
                   {isRecording ? '🛑 STOP & SUBMIT' : '🎙️ CLICK TO SPEAK'}
@@ -775,7 +814,7 @@ Rules:
                   suppressHydrationWarning
                   onClick={handleFinishInterview}
                   disabled={isEvaluating}
-                  className="w-full py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold uppercase tracking-wider shadow-md transition-all disabled:opacity-40"
+                  className="retro-button retro-button--green w-full text-xs"
                 >
                   {isEvaluating ? '📊 Evaluating Answers...' : '📊 Finish & Get Evaluation'}
                 </button>
@@ -783,14 +822,14 @@ Rules:
             )}
 
             {appState === 'evaluation' && (
-              <div className="card p-6 border border-orange-200 bg-orange-50/50 rounded-3xl text-center shadow-sm space-y-4">
+              <div className="card p-6 text-center space-y-4">
                 <h3 className="font-extrabold text-xl uppercase text-slate-900 font-['Outfit']">Report Ready!</h3>
                 <p className="font-bold text-xs text-slate-600">Review your speech performance and hiring score on the right.</p>
                 <button
                   type="button"
                   suppressHydrationWarning
                   onClick={() => setAppState('setup')}
-                  className="w-full py-3 bg-[#F95721] text-white font-extrabold text-xs uppercase rounded-full shadow-md hover:bg-orange-600 transition-all"
+                  className="retro-button w-full text-xs"
                 >
                   🔄 Retake Interview
                 </button>
@@ -808,26 +847,26 @@ Rules:
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
                   
                   {/* ATS Match Score Header */}
-                  <div className="card p-6 border border-slate-200/80 bg-white rounded-3xl flex items-center justify-between shadow-xl shadow-slate-200/50">
+                  <div className="card p-6 flex items-center justify-between">
                     <div>
                       <h2 className="text-3xl font-extrabold font-['Outfit'] uppercase mb-1 text-slate-900">ATS Match Score</h2>
                       <p className="font-bold text-slate-600 text-base">Target Role: {role}</p>
                     </div>
-                    <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-[#F95721] to-[#FF7A00] text-white flex items-center justify-center shadow-md shadow-orange-500/30">
+                    <div className="w-24 h-24 rounded-full bg-[var(--retro-orange)] border-[3px] border-[var(--retro-ink)] retro-pop text-white flex items-center justify-center">
                       <span className="text-3xl font-black">{atsData.score}%</span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
                     {/* Critical Skill Gaps */}
-                    <div className="md:col-span-5 card p-6 border border-rose-200 bg-rose-50 rounded-3xl shadow-sm text-slate-900 flex flex-col">
+                    <div className="md:col-span-5 card p-6 text-slate-900 flex flex-col">
                       <h3 className="font-extrabold text-base uppercase mb-4 border-b border-rose-200 pb-2 text-rose-800 font-['Outfit'] flex items-center justify-between">
                         <span>Top Critical Skill Gaps</span>
                         <span className="text-[10px] bg-rose-200 px-2 py-0.5 rounded-full text-rose-900">3 KEY</span>
                       </h3>
                       <ul className="space-y-3 font-bold text-xs text-rose-900 flex-1">
                         {atsData.skillGaps?.slice(0, 3).map((gap, i) => (
-                          <li key={i} className="flex items-start gap-2.5 bg-white/90 p-3.5 rounded-2xl border border-rose-200 shadow-xs">
+                          <li key={i} className="flex items-start gap-2.5 bg-[#ffe1d6] p-3.5 rounded-xl border-2 border-[var(--retro-ink)]">
                             <span className="text-rose-600 font-bold">⚠️</span>
                             <span className="leading-snug">{gap}</span>
                           </li>
@@ -836,21 +875,21 @@ Rules:
                     </div>
 
                     {/* Multi-Step Actionable Roadmap */}
-                    <div className="md:col-span-7 card p-6 border border-slate-200/80 bg-[#18181B] text-white rounded-3xl shadow-xl flex flex-col">
-                      <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-2">
-                        <h3 className="font-extrabold text-base uppercase text-amber-400 font-['Outfit']">Actionable Mastery Roadmap</h3>
-                        <span className="text-[10px] bg-amber-500/20 border border-amber-500/40 px-2.5 py-0.5 rounded-full text-amber-300 font-bold">
+                    <div className="md:col-span-7 card p-6 flex flex-col">
+                      <div className="flex items-center justify-between mb-4 border-b-2 border-[var(--retro-ink)] pb-2">
+                        <h3 className="font-extrabold text-base uppercase text-[var(--retro-orange-dark)] font-['Outfit']">Actionable Mastery Roadmap</h3>
+                        <span className="retro-tag retro-tag--orange">
                           {atsData.roadmap?.length || 6} ACTION STEPS
                         </span>
                       </div>
                       
                       <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
                         {atsData.roadmap?.map((step, i) => (
-                          <div key={i} className="flex items-start gap-3 bg-slate-900/90 p-3 rounded-2xl border border-slate-800 hover:border-amber-500/40 transition-colors">
-                            <span className="bg-gradient-to-r from-[#F95721] to-amber-500 text-white font-black w-6 h-6 rounded-xl flex items-center justify-center shrink-0 text-xs shadow-xs">
+                          <div key={i} className="flex items-start gap-3 bg-[#fff8ec] p-3 rounded-xl border-2 border-[var(--retro-ink)] transition-colors">
+                            <span className="bg-[var(--retro-orange)] border-2 border-[var(--retro-ink)] text-white font-black w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-xs">
                               {i + 1}
                             </span>
-                            <span className="font-semibold text-xs leading-relaxed text-slate-200 pt-0.5">{step}</span>
+                            <span className="font-semibold text-xs leading-relaxed text-[#3d6154] pt-0.5">{step}</span>
                           </div>
                         ))}
                       </div>
@@ -867,7 +906,7 @@ Rules:
               <AnimatePresence>
                 <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="flex flex-col h-full min-h-0 gap-4">
                   
-                  <div className="flex-1 min-h-0 card border border-slate-200/80 p-6 bg-white rounded-3xl shadow-xl shadow-slate-200/50 flex flex-col relative">
+                  <div className="flex-1 min-h-0 card p-6 flex flex-col relative">
                     <div 
                       ref={chatContainerRef}
                       onScroll={handleChatScroll}
@@ -880,8 +919,8 @@ Rules:
                           </div>
                           <div className={`p-4 rounded-2xl max-w-[85%] font-semibold text-sm whitespace-pre-line shadow-xs ${
                             m.role === 'user' 
-                              ? 'bg-gradient-to-r from-[#F95721] to-[#FF7A00] text-white rounded-tr-none' 
-                              : 'bg-slate-100 text-slate-900 border border-slate-200/80 rounded-tl-none'
+                              ? 'bg-[var(--retro-orange)] border-2 border-[var(--retro-ink)] text-white rounded-tr-none' 
+                              : 'bg-white text-slate-900 border-2 border-[var(--retro-ink)] rounded-tl-none'
                           }`}>
                             {m.content}
                           </div>
@@ -930,7 +969,7 @@ Rules:
                 <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="space-y-6">
                   
                   {/* Hiring Score Summary Card */}
-                  <div className="p-6 md:p-8 rounded-3xl border border-slate-200/80 bg-white shadow-xl shadow-slate-200/50 flex flex-col md:flex-row items-center justify-between gap-6">
+                  <div className="retro-slab p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
                     <div>
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 text-xs font-bold mb-2">
                         <span>HIRING VERDICT: RECOMMENDED</span>
@@ -941,9 +980,12 @@ Rules:
                       <p className="text-sm font-semibold text-slate-600 mt-1 max-w-md">
                         Role: <span className="text-[#F95721] font-bold">{role}</span>
                       </p>
+                      <p className="text-xs font-semibold text-slate-500 mt-1">
+                        {evaluationData.responseCount} responses · {Math.floor(evaluationData.durationSeconds / 60)}m {evaluationData.durationSeconds % 60}s
+                      </p>
                     </div>
 
-                    <div className="w-28 h-28 rounded-full bg-gradient-to-tr from-[#F95721] to-[#FF7A00] text-white flex flex-col items-center justify-center shadow-xl shadow-orange-500/30 shrink-0">
+                    <div className="w-28 h-28 rounded-full bg-[var(--retro-orange)] border-[4px] border-[var(--retro-ink)] retro-pop text-white flex flex-col items-center justify-center shrink-0">
                       <span className="text-3xl font-black">{evaluationData.overallScore}%</span>
                       <span className="text-[10px] font-extrabold uppercase tracking-widest text-white/80">OVERALL</span>
                     </div>
@@ -951,26 +993,26 @@ Rules:
 
                   {/* 4 Metric Breakdown Cards including Vocal Confidence */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-md text-center">
+                    <div className="retro-slab retro-slab--tight p-5 text-center">
                       <span className="text-xs font-extrabold uppercase text-slate-500 block mb-1">Technical Depth</span>
                       <span className="text-2xl font-black text-slate-900">{evaluationData.technicalScore}%</span>
                     </div>
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-md text-center">
+                    <div className="retro-slab retro-slab--tight p-5 text-center">
                       <span className="text-xs font-extrabold uppercase text-slate-500 block mb-1">STAR Structure</span>
                       <span className="text-2xl font-black text-slate-900">{evaluationData.starScore}%</span>
                     </div>
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-md text-center">
+                    <div className="retro-slab retro-slab--tight p-5 text-center">
                       <span className="text-xs font-extrabold uppercase text-slate-500 block mb-1">Speech Clarity</span>
                       <span className="text-2xl font-black text-slate-900">{evaluationData.clarityScore}%</span>
                     </div>
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-md text-center">
+                    <div className="retro-slab retro-slab--tight p-5 text-center">
                       <span className="text-xs font-extrabold uppercase text-slate-500 block mb-1">Vocal Confidence</span>
                       <span className="text-2xl font-black text-[#F95721]">{evaluationData.confidenceScore}%</span>
                     </div>
                   </div>
 
                   {/* Filler Words & Vocal Delivery Critique Card */}
-                  <div className="p-6 rounded-3xl border border-rose-200 bg-rose-50/60 shadow-sm space-y-3">
+                  <div className="retro-slab p-6 space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="font-extrabold text-base uppercase text-rose-900 font-['Outfit'] flex items-center gap-2">
                         <span>🎙️</span> Filler Words & Speech Delivery Analysis
@@ -997,7 +1039,7 @@ Rules:
 
                   {/* Detailed Analysis & Strengths / Improvements */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="p-6 rounded-3xl border border-emerald-200 bg-emerald-50/60 shadow-sm space-y-3">
+                    <div className="retro-slab p-6 space-y-3">
                       <h3 className="font-extrabold text-base uppercase text-emerald-900 font-['Outfit'] flex items-center gap-2">
                         <span>✅</span> Key Strengths
                       </h3>
@@ -1011,7 +1053,7 @@ Rules:
                       </ul>
                     </div>
 
-                    <div className="p-6 rounded-3xl border border-amber-200 bg-amber-50/60 shadow-sm space-y-3">
+                    <div className="retro-slab p-6 space-y-3">
                       <h3 className="font-extrabold text-base uppercase text-amber-900 font-['Outfit'] flex items-center gap-2">
                         <span>💡</span> Recommended Improvements
                       </h3>
@@ -1028,8 +1070,8 @@ Rules:
 
                   {/* Video Presentation Review */}
                   {evaluationData.videoReview && (
-                    <div className="p-6 rounded-3xl border border-slate-200/80 bg-white shadow-xl shadow-slate-200/50 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="retro-slab p-6 space-y-3">
+                      <div className="flex items-center justify-between border-b-[3px] border-[var(--retro-ink)] pb-2">
                         <h3 className="font-extrabold text-base uppercase text-slate-900 font-['Outfit'] flex items-center gap-2">
                           <span>📹</span> Camera Presentation Review
                         </h3>
@@ -1050,7 +1092,7 @@ Rules:
                   )}
 
                   {/* Feedback Summary Card */}
-                  <div className="p-6 rounded-3xl border border-slate-200/80 bg-white shadow-xl shadow-slate-200/50 space-y-3">
+                  <div className="retro-slab p-6 space-y-3">
                     <h3 className="font-extrabold text-base uppercase text-slate-900 font-['Outfit']">
                       📝 Hiring Manager Evaluation Summary (Llama 3.2)
                     </h3>
@@ -1066,7 +1108,7 @@ Rules:
 
             {/* Waiting State */}
             {appState === 'setup' && (
-              <div className="h-full border border-dashed border-slate-300 bg-white rounded-3xl flex flex-col items-center justify-center p-12 text-center shadow-xs">
+              <div className="retro-slab h-full flex flex-col items-center justify-center p-12 text-center">
                 <span className="text-6xl mb-4">🎙️</span>
                 <h3 className="text-2xl font-black font-['Outfit'] uppercase mb-2 text-slate-900">Awaiting Profile</h3>
                 <p className="text-sm font-medium max-w-sm text-slate-600 leading-relaxed">

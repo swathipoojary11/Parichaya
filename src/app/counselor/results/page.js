@@ -2,24 +2,33 @@
 import { useEffect, useState, useRef } from 'react';
 import AppShell from '@/components/AppShell';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
+import { getSettings } from '@/lib/db';
 
 export default function CounselorResultsPage() {
   const router = useRouter();
+  const { user, loading } = useAuth();
   const [resumeData, setResumeData] = useState(null);
+  const [resumeLoaded, setResumeLoaded] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const pdfRef = useRef(null);
 
   useEffect(() => {
-    try {
-      const dataStr = localStorage.getItem('parichaya_extracted_resume');
-      if (dataStr) {
-        setResumeData(JSON.parse(dataStr));
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  }, []);
+    if (loading) return undefined;
+    if (!user?.email) return undefined;
+    let active = true;
+    getSettings(user.email)
+      .then(settings => {
+        if (active) setResumeData(settings.counselorResume || null);
+      })
+      .catch(error => console.error('Could not load generated resume:', error))
+      .finally(() => {
+        if (active) setResumeLoaded(true);
+      });
+    return () => { active = false; };
+  }, [loading, user?.email]);
 
+  const isLoadingResume = loading || (!!user?.email && !resumeLoaded);
   const downloadPdf = async () => {
     if (!resumeData || !pdfRef.current) return;
     setIsGeneratingPdf(true);
@@ -45,6 +54,16 @@ export default function CounselorResultsPage() {
       setIsGeneratingPdf(false);
     }
   };
+
+  if (isLoadingResume) {
+    return (
+      <AppShell>
+        <div className="p-8 max-w-4xl mx-auto text-center font-['Inter'] flex flex-col items-center justify-center h-[60vh]">
+          <p className="text-sm font-bold text-gray-600">Loading your saved resume profile…</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!resumeData) {
     return (
@@ -108,6 +127,13 @@ export default function CounselorResultsPage() {
                   className="w-full text-left p-3.5 rounded-xl border-[2px] border-black hover:bg-[#2EC4B6]/10 transition-colors font-bold text-xs flex justify-between items-center"
                 >
                   <span>2. Practice Skill Arenas</span>
+                  <span>→</span>
+                </button>
+                <button
+                  onClick={() => router.push(`/roadmap?role=${encodeURIComponent(resumeData.role || '')}`)}
+                  className="w-full text-left p-3.5 rounded-xl border-[2px] border-black hover:bg-[#FF7A18]/10 transition-colors font-bold text-xs flex justify-between items-center"
+                >
+                  <span>3. Open your role roadmap</span>
                   <span>→</span>
                 </button>
               </div>
