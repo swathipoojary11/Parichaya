@@ -14,6 +14,7 @@ async function forwardToOllama(request, { params }) {
   try {
     const headers = new Headers();
     headers.set('Content-Type', 'application/json');
+    headers.set('ngrok-skip-browser-warning', 'true');
 
     const options = {
       method: request.method,

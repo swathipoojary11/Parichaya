@@ -2,7 +2,8 @@
 // Model: qwen2.5:3b (Chat/General) | llama3.2 (ATS/Roadmap)
 
 const isClient = typeof window !== 'undefined';
-const OLLAMA_BASE_URL = isClient ? '/api/ollama' : 'http://127.0.0.1:11434/api';
+const OLLAMA_SERVER_HOST = (!isClient && process.env.OLLAMA_HOST ? process.env.OLLAMA_HOST : 'http://127.0.0.1:11434').replace(/\/+$/, '');
+const OLLAMA_BASE_URL = isClient ? '/api/ollama' : `${OLLAMA_SERVER_HOST}/api`;
 const OLLAMA_GENERATE_URL = `${OLLAMA_BASE_URL}/generate`;
 const OLLAMA_CHAT_URL = `${OLLAMA_BASE_URL}/chat`;
 const MODEL_DEFAULT = 'qwen2.5:3b';
@@ -30,7 +31,7 @@ function extractJSON(text) {
 async function fetchWithFallback(endpointPath, options) {
   const urls = isClient
     ? [`/api/ollama${endpointPath}`, `http://127.0.0.1:11434/api${endpointPath}`]
-    : [`http://127.0.0.1:11434/api${endpointPath}`, `http://localhost:11434/api${endpointPath}`];
+    : Array.from(new Set([`${OLLAMA_SERVER_HOST}/api${endpointPath}`, `http://127.0.0.1:11434/api${endpointPath}`, `http://localhost:11434/api${endpointPath}`]));
 
   let lastError = null;
   for (const url of urls) {
