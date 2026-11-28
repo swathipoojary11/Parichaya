@@ -3,7 +3,7 @@ import AppShell from '@/components/AppShell';
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
-import { scoreATS } from '@/lib/ollamaService';
+// scoreATS is called via /api/jobs/analyze to avoid client-side Ollama timeouts
 import { getLatestScan, getPreviousScan, getSettings, logActivity, saveATSResult, saveScan, saveSettings } from '@/lib/db';
 import { getRoadmapById } from '@/lib/roadmaps';
 
@@ -160,7 +160,28 @@ export default function ATSAuditorPage() {
       for (const jd of jdList) {
         const jdText = (jd.text || '').trim();
         if (!jdText) continue;
-        const aiResult = await scoreATS(resumeText, jdText, `${seniority} ${selectedRole.name}`);
+        const analyzeRes = await fetch('/api/jobs/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jobTitle: `${seniority} ${selectedRole.name}`,
+            rawJobDescription: jdText,
+            resumeText,
+          }),
+        });
+        if (!analyzeRes.ok) throw new Error(`ATS API error ${analyzeRes.status}`);
+        const analyzeData = await analyzeRes.json();
+        const aiResult = {
+          overallScore: analyzeData.overallScore,
+          skillMatchScore: analyzeData.breakdown?.requiredSkills,
+          xyzScore: analyzeData.breakdown?.projects,
+          actionVerbScore: analyzeData.breakdown?.keywords,
+          structureScore: analyzeData.breakdown?.roleAlignment,
+          matchedSkills: analyzeData.matchedSkills,
+          missingSkills: analyzeData.missingSkills,
+          missingPointers: analyzeData.recommendations,
+          suggestions: analyzeData.recommendations,
+        };
 
         const parsedMissingPointers = aiResult?.missingPointers && aiResult.missingPointers.length > 0
           ? aiResult.missingPointers
